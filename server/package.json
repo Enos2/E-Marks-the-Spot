@@ -1,0 +1,48 @@
+{
+  "//": "File: server/package.json | Purpose: npm manifest, dependencies and scripts for the E Marks the Spot backend | Project: E Marks the Spot | STATUS: NEW FILE | Note: JSON cannot hold real comments, so the //-keys act as the header and footer comments.",
+  "name": "emarksthespot-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "E Marks the Spot - backend API server",
+  "main": "dist/server.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "migrate": "tsx src/db/database.ts migrate",
+    "migrate:prod": "node dist/db/database.js migrate",
+    "seed:admin": "tsx src/db/seed-super-admin.ts"
+  },
+  "dependencies": {
+    "argon2": "^0.41.1",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.13.1",
+    "pino": "^9.6.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "^1.4.8",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^4.17.21",
+    "@types/jsonwebtoken": "^9.0.7",
+    "@types/node": "^22.10.2",
+    "@types/pg": "^8.11.10",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  },
+  "//end": "File: server/package.json | End of file",
+  "allowScripts": {
+    "argon2@0.41.1": true,
+    "esbuild@0.28.2": true
+  }
+}

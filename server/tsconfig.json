@@ -1,0 +1,26 @@
+// File: server/tsconfig.json
+// Purpose: TypeScript compiler settings for the E Marks the Spot backend (strict mode, CommonJS output to dist/).
+// Project: E Marks the Spot
+// STATUS: NEW FILE
+// AI NOTE: keep "strict": true. Do not switch to ESM without updating every import and the package.json scripts.
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "rootDir": "src",
+    "outDir": "dist",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "sourceMap": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}
+// File: server/tsconfig.json
+// End of file

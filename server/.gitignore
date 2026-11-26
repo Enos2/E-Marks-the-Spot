@@ -1,0 +1,17 @@
+# File: server/.gitignore
+# Purpose: Keeps secrets, dependencies and build output out of Git for the E Marks the Spot server.
+# Project: E Marks the Spot
+# STATUS: NEW FILE
+# AI NOTE: never remove ".env" from this list. Secrets in Git history are a security incident.
+
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+coverage/
+
+# File: server/.gitignore
+# End of file

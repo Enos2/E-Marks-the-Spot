@@ -1,0 +1,24 @@
+// File: web/tsconfig.json
+// Purpose: TypeScript settings for the E Marks the Spot website (strict, bundler module resolution, no emit - Vite builds it).
+// Project: E Marks the Spot
+// STATUS: NEW FILE
+// AI NOTE: keep "strict": true.
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "useDefineForClassFields": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src", "vite.config.ts"]
+}
+// File: web/tsconfig.json
+// End of file

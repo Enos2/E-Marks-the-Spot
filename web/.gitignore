@@ -1,0 +1,15 @@
+# File: web/.gitignore
+# Purpose: Keeps dependencies, build output and local env files out of Git for the E Marks the Spot website.
+# Project: E Marks the Spot
+# STATUS: NEW FILE
+
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+
+# File: web/.gitignore
+# End of file

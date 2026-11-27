@@ -1,0 +1,26 @@
+{
+  "//": "File: web/package.json | Purpose: npm manifest, dependencies and scripts for the E Marks the Spot website (React + Vite + TypeScript) | Project: E Marks the Spot | STATUS: NEW FILE | Note: JSON cannot hold real comments, so the //-keys act as the header and footer comments.",
+  "name": "emarksthespot-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-router-dom": "^7.1.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7"
+  },
+  "//end": "File: web/package.json | End of file"
+}

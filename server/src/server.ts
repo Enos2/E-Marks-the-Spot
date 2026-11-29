@@ -1,16 +1,28 @@
 /**
- * File: server/src/server.ts
- * Purpose: Process entry point for E Marks the Spot: creates the HTTP server with safe timeouts, starts listening,
- *          and shuts down gracefully (SIGINT/SIGTERM) while logging unhandled errors.
- * Project: E Marks the Spot
- * STATUS: NEW FILE
+ * PROJECT: E Marks the Spot
+ * FILE: server/src/server.ts
+ * STATUS: UPDATED FILE - adds the hourly maintenance job (cleanup of old data) and a startup summary of the optional features.
+ *
+ * PURPOSE:
+ *   Process entry point for E Marks the Spot: creates the HTTP server with safe timeouts, starts listening, runs the scheduled cleanup
+ *   job, and shuts down gracefully (SIGINT/SIGTERM) while logging unhandled errors.
+ *
+ * DETAILED EXPLANATION:
+ *   - TIMEOUTS protect against slow-request (Slowloris-style) attacks.
+ *   - MAINTENANCE: 60 seconds after start, and then every hour, runMaintenance() (modules/admin/admin.ts) deletes expired tokens, old
+ *     notifications, unused uploads, trashed marks/hunts and accounts older than 30 days, ends hunts past their end time, closes stale help alerts
+ *     and wipes stale helper locations. A running job is never started twice at once. The job is idempotent, so running several server
+ *     instances is safe (they just repeat harmless work). It is skipped when NODE_ENV=test.
+ *   - STARTUP SUMMARY: the log lists which optional features are switched on (photos, AI, email, push, admin 2FA), so a missing key is obvious.
+ *   - GRACEFUL SHUTDOWN: stops accepting connections, waits for requests to finish (max 10 s), closes the database pool, then exits.
  *
  * AI NOTE: Do not run migrations automatically here. Use "npm run migrate" (or migrate:prod) as a deliberate deployment step.
  */
 import http from "node:http";
-import { env, logger } from "./config/config";
+import { aiConfigured, cloudinaryEnabled, env, logger } from "./config/config";
 import { closePool } from "./db/database";
 import { createApp } from "./app";
+import { runMaintenance } from "./modules/admin/admin";
 
 const app = createApp();
 const server = http.createServer(app);
@@ -21,14 +33,55 @@ server.headersTimeout = 35_000;
 server.keepAliveTimeout = 61_000;
 
 server.listen(env.PORT, () => {
-  logger.info({ port: env.PORT, env: env.NODE_ENV }, "E Marks the Spot server is listening");
+  logger.info(
+    {
+      port: env.PORT,
+      env: env.NODE_ENV,
+      features: {
+        photos: cloudinaryEnabled,
+        ai: aiConfigured,
+        email: env.EMAIL_PROVIDER,
+        push: env.EXPO_PUSH_ENABLED,
+        adminTwoFactor: env.ADMIN_REQUIRE_2FA,
+      },
+    },
+    "E Marks the Spot server is listening",
+  );
 });
+
+/* ---------------- scheduled maintenance ---------------- */
+
+let maintenanceRunning = false;
+async function maintenanceTick(): Promise<void> {
+  if (maintenanceRunning) return;
+  maintenanceRunning = true;
+  try {
+    await runMaintenance();
+  } catch (err) {
+    logger.error({ err }, "Maintenance run failed");
+  } finally {
+    maintenanceRunning = false;
+  }
+}
+
+let firstRun: NodeJS.Timeout | null = null;
+let hourly: NodeJS.Timeout | null = null;
+if (env.NODE_ENV !== "test") {
+  firstRun = setTimeout(() => void maintenanceTick(), 60_000);
+  hourly = setInterval(() => void maintenanceTick(), 60 * 60 * 1000);
+  firstRun.unref();
+  hourly.unref();
+}
+
+/* ---------------- graceful shutdown ---------------- */
 
 let shuttingDown = false;
 async function shutdown(signal: string): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   logger.info({ signal }, "Shutting down gracefully");
+  if (firstRun) clearTimeout(firstRun);
+  if (hourly) clearInterval(hourly);
 
   const forceExit = setTimeout(() => {
     logger.error("Forced shutdown after timeout");

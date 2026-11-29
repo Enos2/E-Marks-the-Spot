@@ -1,13 +1,39 @@
 /**
- * File: server/src/app.ts
- * Purpose: Builds the Express application for E Marks the Spot: security layer, body parsing, request logging,
- *          health check, module routes, 404 and error handling. Contains NO listen() call (see server.ts).
- * Project: E Marks the Spot
- * STATUS: NEW FILE
+ * PROJECT: E Marks the Spot
+ * FILE: server/src/app.ts
+ * STATUS: UPDATED FILE - mounts all 12 route groups (auth, users, marks, media, social, hunts, help, ai, recommendations, admin, meta) and
+ *         allows larger JSON bodies on /api/v1/marks so long footstep trails are accepted.
  *
- * AI NOTE: ORDER MATTERS. applySecurity() must stay first, errorHandler last, notFoundHandler just before it.
- *          New feature modules are mounted ONLY in the "MODULE MOUNT POINTS" block below, under /api/v1/<name>.
- *          Keep the JSON body limit small; uploads must go through a dedicated upload route/service, not express.json.
+ * PURPOSE:
+ *   Builds the Express application for E Marks the Spot: security layer, body parsing, request logging, health check, all module routes,
+ *   404 handling and error handling. Contains NO listen() call (see server.ts).
+ *
+ * DETAILED EXPLANATION:
+ *   ORDER MATTERS (top to bottom):
+ *     1. applySecurity()     request ids, helmet security headers, CORS allow-list, origin guard
+ *     2. globalLimiter       rate limit per IP for everything
+ *     3. JSON parsing        /api/v1/marks accepts up to 1 MB (a recorded trail can hold thousands of points); everything else 100 KB.
+ *                            The 1 MB parser is registered FIRST for that path; once a body is parsed the 100 KB parser skips it.
+ *     4. cookies, request logging (path only, never query strings), /health
+ *     5. the module routers (below), then notFoundHandler and errorHandler LAST.
+ *   ROUTE MAP (all under /api/v1):
+ *     /auth             sign-up, sign-in, tokens, 2FA, email verification, password reset
+ *     /users            profile, privacy, notifications, push tokens, devices, emergency contacts, helper mode, data export, account deletion
+ *     /marks            create/edit/delete marks, trails, nearby, map, search, share links, stats
+ *     /media            signed photo uploads, avatars
+ *     /social           likes, comments, reshares, follows, blocks, reports, home feed
+ *     /hunts            treasure hunts, checkpoints, play, leaderboard, chat
+ *     /help             the "I am lost" alert system
+ *     /ai               AI assistant features
+ *     /recommendations  for-you, trending, places, people, hunts
+ *     /admin            ranked admin tools (every route needs an admin role and a permission)
+ *     /meta             public announcement banner and feature flags
+ *   GET /health and GET /api/v1 are public and reveal nothing sensitive.
+ *
+ * CONNECTS TO: every module router, middleware/security-middleware.ts, config/config.ts.
+ *
+ * AI NOTE: Keep applySecurity() first and errorHandler last. New modules are mounted ONLY in the ROUTE MOUNTS block. The 1 MB limit is
+ *          deliberately limited to /api/v1/marks; do not raise the global limit. Uploads of files never go through this server (Cloudinary).
  */
 import express, { type Application, type RequestHandler } from "express";
 import cookieParser from "cookie-parser";
@@ -20,7 +46,16 @@ import {
   globalLimiter,
   notFoundHandler,
 } from "./middleware/security-middleware";
+import { adminRouter, publicMetaRouter } from "./modules/admin/admin";
+import { aiRouter } from "./modules/ai/ai";
 import { authRouter } from "./modules/auth/auth";
+import { helpRouter } from "./modules/help/help";
+import { huntsRouter } from "./modules/hunts/hunts";
+import { marksRouter } from "./modules/marks/marks";
+import { mediaRouter } from "./modules/media/media";
+import { recommendationsRouter } from "./modules/recommendations/recommendations";
+import { socialRouter } from "./modules/social/social";
+import { usersRouter } from "./modules/users/users";
 
 const requestLogger: RequestHandler = (req, res, next) => {
   const started = process.hrtime.bigint();
@@ -40,6 +75,9 @@ export function createApp(): Application {
 
   applySecurity(app);
   app.use(globalLimiter);
+
+  // Bigger JSON limit ONLY for marks (footstep trails). Registered before the general parser, which then skips already-parsed bodies.
+  app.use("/api/v1/marks", express.json({ limit: "1mb", strict: true }));
   app.use(express.json({ limit: "100kb", strict: true }));
   app.use(cookieParser());
   app.use(requestLogger);
@@ -52,11 +90,24 @@ export function createApp(): Application {
     }),
   );
 
+  app.get("/api/v1", (_req, res) => {
+    res.json({ name: "E Marks the Spot API", version: "1.0.0", status: "ok" });
+  });
+
   // ---------------------------------------------------------------------
-  // MODULE MOUNT POINTS - add new routers here, one line each.
-  // Planned: marks, media, social (likes/comments/reshares/follows), hunts, chat, help (I'm lost), admin, ai, recommendations
+  // ROUTE MOUNTS - add new routers here, one line each.
   // ---------------------------------------------------------------------
   app.use("/api/v1/auth", authRouter);
+  app.use("/api/v1/users", usersRouter);
+  app.use("/api/v1/marks", marksRouter);
+  app.use("/api/v1/media", mediaRouter);
+  app.use("/api/v1/social", socialRouter);
+  app.use("/api/v1/hunts", huntsRouter);
+  app.use("/api/v1/help", helpRouter);
+  app.use("/api/v1/ai", aiRouter);
+  app.use("/api/v1/recommendations", recommendationsRouter);
+  app.use("/api/v1/admin", adminRouter);
+  app.use("/api/v1/meta", publicMetaRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -1,38 +1,30 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: mobile/src/lib/api.ts
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE - adds query-string support, proactive token refresh (before expiry), richer errors (details/setup token),
+ *         and the new auth endpoints (2FA, email verification, forgot/reset password).
  *
  * PURPOSE:
- *   The ONLY place the mobile app talks to the E Marks the Spot API server. It builds requests, turns failures into
- *   friendly typed errors, keeps the short-lived access token in memory, and silently renews it using the refresh token
- *   kept in secure storage.
+ *   The ONLY place the mobile app talks to the E Marks the Spot API server. It builds requests, turns failures into friendly typed errors,
+ *   keeps the short-lived access token in memory, and silently renews it using the refresh token kept in secure storage.
+ *   Endpoint wrappers for every other module live in mobile/src/lib/endpoints.ts and all use apiRequest() from this file.
  *
  * DETAILED EXPLANATION:
- *   BASE URL: taken from EXPO_PUBLIC_API_URL (see mobile/.env.example). Without it the app uses localhost on iOS and
- *   10.0.2.2 on the Android emulator. All endpoints live under /api/v1.
- *
- *   HOW THE MOBILE APP DIFFERS FROM THE WEBSITE: phones have no browser cookie jar, so the server (told by the header
- *   "X-Emts-Client: mobile") returns the refresh token in the JSON body, and this file sends it back in the JSON body of
- *   /auth/refresh and /auth/logout. The token is stored with storage.ts (encrypted), never anywhere else.
- *
- *   TOKENS:
- *     - access token  : kept in a variable in memory only; sent as "Authorization: Bearer ...". Lost when the app closes.
- *     - refresh token : in secure storage; ROTATES on every refresh. The new one is saved immediately.
- *
- *   SILENT REFRESH: when a protected request gets 401, apiRequest() refreshes once and retries. Several requests that
- *   fail at the same moment share ONE refresh call (refreshInFlight), because the server treats a reused old refresh token
- *   as theft and ends the whole session.
- *   If the refresh fails with 401/403 the stored token is deleted and the app is told the session is lost (it returns to the
- *   sign-in screen). If it fails because of a network problem or a server error, the stored token is KEPT so the user is not
- *   signed out just because they entered a tunnel.
- *
+ *   BASE URL: taken from EXPO_PUBLIC_API_URL (see mobile/.env.example). Without it the app uses localhost on iOS and 10.0.2.2 on the Android
+ *   emulator. All endpoints live under /api/v1.
+ *   MOBILE vs WEB: phones have no browser cookie jar, so the server (told by the header "X-Emts-Client: mobile") returns the refresh token in the
+ *   JSON body, and this file sends it back in the body of /auth/refresh and /auth/logout. It is stored only with storage.ts (encrypted).
+ *   TOKENS: access token = memory only (15 min); refresh token = secure storage, ROTATES on every refresh and the new one is saved at once.
+ *   PROACTIVE REFRESH: before an authenticated request, if the access token expires within 30 seconds it is refreshed first (important because
+ *   "optional auth" endpoints treat an expired token as "not signed in" instead of answering 401). A 401 still triggers one refresh + retry.
+ *   SINGLE-FLIGHT REFRESH: simultaneous refreshes share ONE request (the server treats a reused old refresh token as theft).
+ *   If the refresh fails with 401/403 the stored token is deleted and the app is told the session is lost; if it fails for a network problem
+ *   or a server error the stored token is KEPT, so the user is not signed out just because they entered a tunnel.
  *   TIMEOUT: React Native's fetch has no timeout, so each request is aborted after 15 seconds with a clear message.
+ *   ERRORS: ApiError {status, code, message, requestId, details}; helpers fieldIssues() and setupToken() (for admins who must set up 2FA).
  *
- * USED BY: mobile/src/lib/auth.tsx and, later, every screen that needs server data (through endpoint wrappers at the bottom).
- *
- * AI NOTE: Never call fetch() directly from screens; add a wrapper here. Never log tokens or passwords. Every request must
- *          carry "X-Emts-Client: mobile". New endpoint wrappers go in the section at the bottom of this file.
+ * AI NOTE: Never call fetch() directly from screens; add a wrapper in endpoints.ts. Never log tokens or passwords.
+ *          Every request must carry "X-Emts-Client: mobile".
  */
 import { Platform } from "react-native";
 import { clearRefreshToken, loadRefreshToken, saveRefreshToken } from "./storage";
@@ -53,6 +45,8 @@ export interface ApiUser {
   displayName: string;
   role: string;
   isAdmin: boolean;
+  emailVerified: boolean;
+  twoFactorEnabled: boolean;
 }
 
 export interface SessionResponse {
@@ -74,11 +68,33 @@ export interface RegisterInput {
 export interface LoginInput {
   identifier: string;
   password: string;
+  /** 6-digit authenticator code or a backup code (only when the account has 2FA). */
+  otp?: string;
 }
 
 export interface ChangePasswordInput {
   currentPassword: string;
   newPassword: string;
+  otp?: string;
+}
+
+export interface TwoFactorStatus {
+  enabled: boolean;
+  recoveryCodesLeft: number;
+  requiredForYou: boolean;
+}
+
+export interface TwoFactorSetup {
+  secret: string;
+  otpauthUri: string;
+  issuer: string;
+  account: string;
+}
+
+export interface TwoFactorEnabled {
+  enabled: boolean;
+  recoveryCodes: string[];
+  note: string;
 }
 
 export interface FieldIssue {
@@ -94,9 +110,9 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly requestId: string | undefined;
-  readonly details: FieldIssue[] | undefined;
+  readonly details: unknown;
 
-  constructor(status: number, code: string, message: string, requestId?: string, details?: FieldIssue[]) {
+  constructor(status: number, code: string, message: string, requestId?: string, details?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
@@ -104,14 +120,28 @@ export class ApiError extends Error {
     this.requestId = requestId;
     this.details = details;
   }
+
+  /** Per-field validation problems (code "validation_error"), or an empty list. */
+  fieldIssues(): FieldIssue[] {
+    return Array.isArray(this.details) ? (this.details as FieldIssue[]) : [];
+  }
+
+  /** The 10-minute token an admin needs to set up 2FA (code "two_factor_setup_required"), or null. */
+  setupToken(): string | null {
+    const d = this.details;
+    if (d && typeof d === "object" && !Array.isArray(d)) {
+      const token = (d as { setupToken?: unknown }).setupToken;
+      return typeof token === "string" ? token : null;
+    }
+    return null;
+  }
 }
 
 /** Turns any thrown value into a short, human-friendly message for the UI. */
 export function describeError(err: unknown): string {
   if (err instanceof ApiError) {
-    if (err.code === "validation_error" && err.details && err.details.length > 0) {
-      return err.details.map((d) => d.message).join(" ");
-    }
+    const issues = err.fieldIssues();
+    if (err.code === "validation_error" && issues.length > 0) return issues.map((d) => d.message).join(" ");
     return err.message;
   }
   return "Something unexpected happened. Please try again.";
@@ -122,6 +152,7 @@ export function describeError(err: unknown): string {
 /* ------------------------------------------------------------------ */
 
 let accessToken: string | null = null;
+let accessTokenExpiresAt = 0;
 let sessionLostHandler: (() => void) | null = null;
 let refreshInFlight: Promise<SessionResponse | null> | null = null;
 
@@ -137,12 +168,14 @@ export function setSessionLostHandler(handler: (() => void) | null): void {
 /** Call after a successful login/register/refresh: keeps the access token in memory and the refresh token in secure storage. */
 export async function adoptSession(session: SessionResponse): Promise<void> {
   accessToken = session.accessToken;
+  accessTokenExpiresAt = Date.now() + session.expiresIn * 1000;
   if (session.refreshToken) await saveRefreshToken(session.refreshToken);
 }
 
 /** Forgets the session on this phone (does not contact the server). */
 export async function endLocalSession(): Promise<void> {
   accessToken = null;
+  accessTokenExpiresAt = 0;
   await clearRefreshToken();
 }
 
@@ -150,11 +183,26 @@ export async function endLocalSession(): Promise<void> {
 /* Low-level request plumbing                                           */
 /* ------------------------------------------------------------------ */
 
-interface RequestOptions {
+type QueryValue = string | number | boolean | null | undefined;
+
+export interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
-  /** When true, sends the access token and silently refreshes it once if the server answers 401. */
+  /** When true, sends the access token and silently refreshes it (before expiry, or once after a 401). */
   auth?: boolean;
+  /** Query-string values; undefined, null and empty strings are dropped. */
+  query?: Record<string, QueryValue>;
+}
+
+function withQuery(path: string, query?: Record<string, QueryValue>): string {
+  if (!query) return path;
+  const params: string[] = [];
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null && value !== "") {
+      params.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
+    }
+  }
+  return params.length > 0 ? `${path}?${params.join("&")}` : path;
 }
 
 function isAbortError(err: unknown): boolean {
@@ -172,7 +220,7 @@ async function send(path: string, options: RequestOptions, token: string | null)
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    return await fetch(`${API_PREFIX}${path}`, {
+    return await fetch(`${API_PREFIX}${withQuery(path, options.query)}`, {
       method: options.method ?? "GET",
       headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
@@ -194,8 +242,7 @@ async function toApiError(res: Response): Promise<ApiError> {
       error?: { code?: string; message?: string; requestId?: string; details?: unknown };
     };
     const e = data.error;
-    const details = Array.isArray(e?.details) ? (e?.details as FieldIssue[]) : undefined;
-    return new ApiError(res.status, e?.code ?? "error", e?.message ?? "Something went wrong.", e?.requestId, details);
+    return new ApiError(res.status, e?.code ?? "error", e?.message ?? "Something went wrong.", e?.requestId, e?.details);
   } catch {
     return new ApiError(res.status, "error", "Something went wrong.");
   }
@@ -214,6 +261,7 @@ export function refreshSession(): Promise<SessionResponse | null> {
       const res = await send("/auth/refresh", { method: "POST", body: { refreshToken: stored } }, null);
       if (!res.ok) {
         accessToken = null;
+        accessTokenExpiresAt = 0;
         // Forget the token only when the server says it is no longer valid; keep it for temporary problems (429, 5xx).
         if (res.status === 401 || res.status === 403) await clearRefreshToken();
         return null;
@@ -233,6 +281,10 @@ export function refreshSession(): Promise<SessionResponse | null> {
 
 /** Sends a JSON request to /api/v1<path> and returns the parsed JSON (undefined for 204). Throws ApiError on failure. */
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  if (options.auth && accessToken && accessTokenExpiresAt > 0 && Date.now() > accessTokenExpiresAt - 30_000) {
+    await refreshSession();
+  }
+
   let res = await send(path, options, options.auth ? accessToken : null);
 
   if (res.status === 401 && options.auth) {
@@ -265,9 +317,24 @@ export const authApi = {
   me: () => apiRequest<{ user: ApiUser }>("/auth/me", { auth: true }),
   changePassword: (input: ChangePasswordInput) =>
     apiRequest<SessionResponse>("/auth/change-password", { method: "POST", body: input, auth: true }),
-};
 
-/* Planned wrappers (added with their server modules): marksApi, mediaApi, socialApi, huntsApi, helpApi, aiApi */
+  verifyEmail: (token: string) => apiRequest<{ verified: boolean }>("/auth/verify-email", { method: "POST", body: { token } }),
+  resendVerification: () => apiRequest<{ ok?: boolean } | undefined>("/auth/resend-verification", { method: "POST", body: {}, auth: true }),
+  forgotPassword: (email: string) => apiRequest<{ ok: boolean; message: string }>("/auth/forgot-password", { method: "POST", body: { email } }),
+  resetPassword: (token: string, newPassword: string) =>
+    apiRequest<{ ok: boolean }>("/auth/reset-password", { method: "POST", body: { token, newPassword } }),
+
+  twoFactorStatus: () => apiRequest<TwoFactorStatus>("/auth/2fa/status", { auth: true }),
+  /** Pass the setupToken (from a "two_factor_setup_required" login error) when the user is not signed in yet. */
+  twoFactorSetup: (setupToken?: string) =>
+    apiRequest<TwoFactorSetup>("/auth/2fa/setup", { method: "POST", body: setupToken ? { setupToken } : {}, auth: !setupToken }),
+  twoFactorEnable: (code: string, setupToken?: string) =>
+    apiRequest<TwoFactorEnabled>("/auth/2fa/enable", { method: "POST", body: setupToken ? { code, setupToken } : { code }, auth: !setupToken }),
+  twoFactorDisable: (password: string, otp: string) =>
+    apiRequest<void>("/auth/2fa/disable", { method: "POST", body: { password, otp }, auth: true }),
+  newRecoveryCodes: (password: string, otp: string) =>
+    apiRequest<{ recoveryCodes: string[]; note: string }>("/auth/2fa/recovery-codes", { method: "POST", body: { password, otp }, auth: true }),
+};
 
 // File: mobile/src/lib/api.ts
 // End of file

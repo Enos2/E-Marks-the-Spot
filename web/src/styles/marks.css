@@ -1,0 +1,233 @@
+/*
+ * PROJECT: E Marks the Spot
+ * FILE: web/src/styles/marks.css
+ * STATUS: NEW FILE
+ *
+ * PURPOSE:
+ *   Styles for everything about marks on the website: the map box and its emoji pins, the photo gallery, photo upload grids, the comment section,
+ *   the filter bar and result lists, and small helpers used by those pages.
+ *
+ * DETAILED EXPLANATION:
+ *   Uses only the colour variables of global.css, so dark mode works. Imported by the map, photo, gallery and comment components, so the
+ *   styles are loaded wherever they are needed. Classes: MAP, GALLERY, PHOTO GRID, COMMENTS, FILTERS, HELPERS.
+ *
+ * AI NOTE: Keep colours as variables. Search web/src before renaming a class.
+ */
+
+/* ---------- Map ---------- */
+.map-box {
+  width: 100%;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  position: relative;
+  z-index: 0;
+}
+
+.emoji-pin {
+  background: transparent;
+  border: 0;
+}
+
+.emoji-pin span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: var(--surface);
+  border: 2px solid var(--brand);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.emoji-pin span::first-line {
+  line-height: 1;
+}
+
+/* ---------- Gallery ---------- */
+.gallery {
+  display: grid;
+  gap: 8px;
+}
+
+.gallery-main {
+  border: 0;
+  padding: 0;
+  background: var(--bg);
+  border-radius: var(--radius);
+  overflow: hidden;
+  cursor: zoom-in;
+  display: block;
+  max-height: 460px;
+}
+
+.gallery-main img {
+  width: 100%;
+  max-height: 460px;
+  object-fit: cover;
+  display: block;
+}
+
+.gallery-thumbs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+}
+
+.gallery-thumbs button {
+  border: 2px solid transparent;
+  padding: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: none;
+  cursor: pointer;
+  flex: none;
+}
+
+.gallery-thumbs button.selected {
+  border-color: var(--brand);
+}
+
+.gallery-thumbs img {
+  width: 84px;
+  height: 64px;
+  object-fit: cover;
+  display: block;
+}
+
+.gallery-full {
+  width: 100%;
+  border-radius: 10px;
+}
+
+/* ---------- Photo grid (uploads) ---------- */
+.photo-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+}
+
+.photo-tile {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.photo-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.photo-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  cursor: pointer;
+}
+
+/* ---------- Comments ---------- */
+.comment {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.comment-reply {
+  margin-top: 10px;
+}
+
+.comment-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.link-btn {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--muted);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.link-btn:hover {
+  color: var(--text);
+}
+
+/* ---------- Filters and lists ---------- */
+.filters {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  margin-bottom: 20px;
+}
+
+.filters .field {
+  min-width: 150px;
+}
+
+.stat-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  margin-bottom: 20px;
+}
+
+.stat {
+  text-align: center;
+}
+
+.stat strong {
+  display: block;
+  font-size: 1.6rem;
+}
+
+.card-actions {
+  display: flex;
+  gap: 8px;
+  padding: 0 16px 14px;
+}
+
+/* ---------- Helpers ---------- */
+.grow {
+  flex: 1;
+  min-width: 140px;
+}
+
+.ai-suggestion {
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: var(--text);
+}
+
+.ai-suggestion:hover {
+  border-color: var(--brand);
+}
+
+.field input[type="file"] {
+  padding: 8px;
+}
+
+.action-bar {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* File: web/src/styles/marks.css */
+/* End of file */

@@ -1,21 +1,19 @@
 /*
  * PROJECT: E Marks the Spot
  * FILE: web/src/styles/components.css
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE (REDESIGN) - restyled for the modern look and the theme tokens: no more device-dependent dark-mode rules, softer rounder cards,
+ *         new theme-picker cards, user menu that opens from the sidebar, banners for every theme.
  *
  * PURPOSE:
- *   Styles for the shared components and the layout extras of the website: message boxes, popup windows, avatars, tabs, small labels,
- *   mark cards, the notification bell, announcement banners, the user menu, the "I am lost" button and its window, form extras (textarea,
- *   select), QR code and backup-code boxes, and small layout helpers (stack, row, grids).
+ *   Styles for the shared components: layout helpers, messages, popup windows, avatars, tabs and labels, mark cards, the notification bell, banners, the user
+ *   menu, the "I am lost" button and window, form extras, security boxes (QR / backup codes) and the theme picker.
  *
  * DETAILED EXPLANATION:
- *   - Uses ONLY the colour variables defined in global.css (--brand, --surface, --border ...), so light and dark mode work automatically.
- *   - Imported by components/ui.tsx, which every page uses, so these styles are always loaded.
- *   - Class names are grouped by feature: LAYOUT HELPERS, MESSAGES, MODAL, AVATAR, TABS AND LABELS, MARK CARDS, TOP BAR EXTRAS, HELP BUTTON,
- *     FORM EXTRAS, SECURITY BOXES, RESPONSIVE.
- *   - Page-specific styles (maps, hunts, admin tables) will live in their own css files imported by those pages.
+ *   Uses ONLY the theme tokens (see lib/themes.ts), so every theme looks right without special cases. Imported by components/ui.tsx, which every page uses.
+ *   Sections: LAYOUT HELPERS, MESSAGES, MODAL, AVATAR, TABS AND LABELS, MARK CARDS, TOP BAR EXTRAS (bell, banners, user menu), HELP BUTTON, FORM EXTRAS,
+ *   SECURITY BOXES, THEME PICKER, RESPONSIVE.
  *
- * AI NOTE: Keep colours as variables. If you rename a class, search web/src for it first.
+ * AI NOTE: Use tokens only. Search web/src before renaming a class.
  */
 
 /* ---------- Layout helpers ---------- */
@@ -53,11 +51,12 @@
   align-items: flex-start;
   gap: 16px;
   flex-wrap: wrap;
-  margin-bottom: 20px;
+  margin-bottom: 22px;
 }
 
 .page-header h1 {
   margin: 0 0 4px;
+  font-size: 1.8rem;
 }
 
 .page-header p {
@@ -65,20 +64,20 @@
 }
 
 .section-title {
-  margin: 28px 0 12px;
+  margin: 30px 0 12px;
   font-size: 1.15rem;
 }
 
 .cards-grid {
   display: grid;
-  gap: 16px;
+  gap: 18px;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
 }
 
 .load-more {
   display: flex;
   justify-content: center;
-  margin-top: 20px;
+  margin-top: 22px;
 }
 
 .person-row {
@@ -92,7 +91,7 @@
 /* ---------- Messages ---------- */
 .notice {
   padding: 12px 14px;
-  border-radius: 10px;
+  border-radius: 12px;
   font-size: 0.95rem;
 }
 
@@ -107,28 +106,22 @@
 }
 
 .notice-info {
-  background: var(--bg);
+  background: var(--surface-2);
   color: var(--text);
   border: 1px solid var(--border);
 }
 
 .notice-warn {
-  background: #fff4d6;
-  color: #7a5200;
-}
-
-@media (prefers-color-scheme: dark) {
-  .notice-warn {
-    background: #3a2f0e;
-    color: #fcd34d;
-  }
+  background: var(--warn-bg);
+  color: var(--warn-text);
 }
 
 /* ---------- Modal ---------- */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.55);
+  background: rgba(8, 10, 20, 0.6);
+  backdrop-filter: blur(3px);
   display: grid;
   place-items: center;
   padding: 16px;
@@ -138,23 +131,24 @@
 .modal {
   background: var(--surface);
   color: var(--text);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   width: 100%;
-  max-width: 460px;
+  max-width: 480px;
   max-height: 92vh;
   overflow: auto;
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--border);
 }
 
 .modal-wide {
-  max-width: 640px;
+  max-width: 660px;
 }
 
 .modal-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 16px 20px 0;
+  padding: 18px 22px 0;
 }
 
 .modal-head h2 {
@@ -169,15 +163,15 @@
   font-size: 1.1rem;
   cursor: pointer;
   padding: 6px 10px;
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
 .modal-close:hover {
-  background: var(--bg);
+  background: var(--surface-2);
 }
 
 .modal-body {
-  padding: 16px 20px 22px;
+  padding: 16px 22px 24px;
 }
 
 /* ---------- Avatar ---------- */
@@ -216,23 +210,29 @@
 }
 
 .tab.active {
-  color: var(--brand);
+  color: var(--link);
   border-bottom-color: var(--brand);
 }
 
 .chip {
   display: inline-block;
-  padding: 2px 9px;
+  padding: 2px 10px;
   border-radius: 999px;
-  background: var(--bg);
+  background: var(--surface-2);
   border: 1px solid var(--border);
   font-size: 0.8rem;
   color: var(--muted);
 }
 
+button.chip {
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8rem;
+}
+
 .badge-warn {
-  background: #fff4d6;
-  color: #7a5200;
+  background: var(--warn-bg);
+  color: var(--warn-text);
 }
 
 .badge-danger {
@@ -241,18 +241,9 @@
 }
 
 .badge-neutral {
-  background: var(--bg);
+  background: var(--surface-2);
   color: var(--muted);
   border: 1px solid var(--border);
-}
-
-.btn-danger {
-  background: var(--accent);
-  color: #fff;
-}
-
-.btn-danger:hover:not([disabled]) {
-  filter: brightness(0.92);
 }
 
 /* ---------- Mark cards ---------- */
@@ -261,12 +252,18 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mark-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-lg);
 }
 
 .mark-card-cover {
   display: block;
   aspect-ratio: 16 / 10;
-  background: var(--bg);
+  background: var(--surface-2);
 }
 
 .mark-card-cover img {
@@ -344,8 +341,8 @@
 }
 
 .banner-warning {
-  background: #fff4d6;
-  color: #7a5200;
+  background: var(--warn-bg);
+  color: var(--warn-text);
 }
 
 .banner-critical {
@@ -359,102 +356,87 @@
 
 .bell {
   position: relative;
-  padding: 8px 10px;
-  border-radius: 8px;
-  font-size: 1.1rem;
-  color: var(--text);
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  color: var(--muted);
 }
 
 .bell:hover {
-  background: var(--bg);
+  background: var(--surface-2);
+  color: var(--text);
   text-decoration: none;
 }
 
 .bell-badge {
   position: absolute;
-  top: 0;
-  right: 0;
+  top: 2px;
+  right: 2px;
   min-width: 18px;
   height: 18px;
   padding: 0 4px;
   border-radius: 999px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-size: 0.7rem;
   font-weight: 800;
   display: grid;
   place-items: center;
 }
 
-.user-menu {
-  position: relative;
-}
-
-.user-menu-button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  font-weight: 700;
-  color: var(--text);
-  cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 10px;
-}
-
-.user-menu-button:hover {
-  background: var(--bg);
-}
-
 .user-menu-panel {
   position: absolute;
+  left: 0;
   right: 0;
-  top: calc(100% + 6px);
-  min-width: 210px;
+  bottom: calc(100% + 8px);
   background: var(--surface);
+  color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: var(--shadow);
+  border-radius: 14px;
+  box-shadow: var(--shadow-lg);
   padding: 6px;
   display: grid;
-  z-index: 20;
+  z-index: 30;
 }
 
 .user-menu-panel a,
 .user-menu-panel button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   text-align: left;
   padding: 9px 12px;
   border: 0;
   background: transparent;
   font: inherit;
   color: var(--text);
-  border-radius: 8px;
+  border-radius: 10px;
   cursor: pointer;
 }
 
 .user-menu-panel a:hover,
 .user-menu-panel button:hover {
-  background: var(--bg);
+  background: var(--surface-2);
   text-decoration: none;
 }
 
 /* ---------- Help button ---------- */
 .help-fab {
   position: fixed;
-  right: 18px;
-  bottom: 18px;
+  right: 20px;
+  bottom: 20px;
   z-index: 60;
   border: 0;
   border-radius: 999px;
   padding: 12px 18px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font: inherit;
   font-weight: 800;
   cursor: pointer;
-  box-shadow: 0 8px 24px rgba(225, 29, 72, 0.4);
+  box-shadow: 0 10px 28px -6px var(--accent);
   display: flex;
   gap: 8px;
   align-items: center;
@@ -474,7 +456,7 @@
   display: grid;
   gap: 8px;
   padding: 12px;
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--danger-bg);
   color: var(--danger-text);
 }
@@ -490,7 +472,7 @@
   gap: 4px;
   text-align: left;
   padding: 12px;
-  border-radius: 12px;
+  border-radius: 14px;
   border: 2px solid var(--border);
   background: var(--surface);
   color: var(--text);
@@ -531,10 +513,10 @@
 .field textarea,
 .field select {
   width: 100%;
-  padding: 11px 12px;
-  border-radius: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
   border: 1px solid var(--border);
-  background: var(--bg);
+  background: var(--input-bg);
   color: var(--text);
   font: inherit;
 }
@@ -543,7 +525,7 @@
 .field select:focus {
   outline: none;
   border-color: var(--brand);
-  box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.25);
+  box-shadow: 0 0 0 4px var(--focus-ring);
 }
 
 .checkbox-row {
@@ -562,7 +544,7 @@
   place-items: center;
   padding: 16px;
   background: #fff;
-  border-radius: 12px;
+  border-radius: 14px;
   width: fit-content;
   margin: 0 auto;
 }
@@ -572,7 +554,7 @@
   word-break: break-all;
   padding: 10px 12px;
   border-radius: 10px;
-  background: var(--bg);
+  background: var(--surface-2);
   border: 1px dashed var(--border);
   font-size: 0.95rem;
 }
@@ -583,8 +565,74 @@
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
 }
 
+/* ---------- Theme picker ---------- */
+.theme-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+.theme-card {
+  display: grid;
+  gap: 6px;
+  text-align: left;
+  padding: 12px;
+  border-radius: var(--radius);
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.theme-card:hover {
+  border-color: var(--brand);
+}
+
+.theme-card.selected {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 4px var(--focus-ring);
+}
+
+.theme-preview {
+  display: flex;
+  height: 92px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.theme-preview-side {
+  width: 28%;
+  flex: none;
+}
+
+.theme-preview-body {
+  flex: 1;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  align-content: start;
+}
+
+.theme-preview-body span {
+  display: block;
+  height: 22px;
+  border-radius: 8px;
+}
+
+.theme-preview-body span:last-child {
+  width: 40%;
+  height: 14px;
+}
+
 /* ---------- Responsive ---------- */
-@media (max-width: 640px) {
+@media (max-width: 920px) {
+  .help-fab {
+    bottom: 96px;
+    right: 14px;
+  }
+
   .help-fab span {
     display: none;
   }

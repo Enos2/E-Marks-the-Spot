@@ -1,37 +1,50 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/pages/home.page.tsx
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE (REDESIGN) - new hero banner, live map panel, featured card, trending list, community marks, treasure-hunt promo card and the feature strip,
+ *         following the design mockups.
  *
  * PURPOSE:
- *   The Home page (/) of the E Marks the Spot website. Visitors see a landing page that explains the idea; signed-in members see their
- *   personal dashboard.
+ *   The Home page (/) of the E Marks the Spot website. Visitors see the landing page; members see their personal dashboard.
  *
  * DETAILED EXPLANATION:
- *   LANDING PAGE (signed out): headline, "Create your account" / "Sign in" buttons and six feature cards (mark the spot, trace footsteps, keep the
- *   memory, social, treasure hunts, the "I am lost" button).
- *   DASHBOARD (signed in), loaded from the server in two calls:
- *     - "On this day": the member's own marks from this date in earlier years (marksApi.memoriesToday).
- *     - Recommendations in ONE call (recommendationsApi.home): "For you", "Trending", "People to follow" and "Hunts you may like".
- *   Quick actions: Mark this spot, Explore, Hunts, My Marks.
- *   LOCATION: recommendations work without location. The button "Use my location for better suggestions" reads the GPS ONLY when pressed and
- *   reloads the suggestions with a "near me" boost; the position is not stored. Marks with a hidden location never gain a proximity boost.
- *   The page also registers itself in the top menu through its `route` object (page-registry.ts).
+ *   LANDING (signed out): the illustrated hero banner ("E-Marks the Spot - Discover. Explore. Remember."), buttons to create an account or sign in, the feature
+ *   strip (Discover amazing places, Mark your memories, Join hunts and win rewards, Get help in emergencies, Be part of a thriving community) and six feature cards.
+ *   DASHBOARD (signed in), filled by ONE call to the recommendations service plus the "on this day" call:
+ *     - Hero banner with a greeting and the buttons "Mark a spot" and "Start exploring".
+ *     - LIVE MAP panel: the suggested marks as pins (marks with a hidden location are never drawn as pins). "Use my location" centres suggestions on the member
+ *       (the GPS is read only when pressed, and not stored).
+ *     - FEATURED card (the top trending mark) and TRENDING list (4 marks with their likes).
+ *     - RECENT MARKS FROM THE COMMUNITY (cards) next to a TREASURE HUNT promo card.
+ *     - "On this day" memories, explorers to follow and hunts you may like.
+ *   The page registers itself in the menu as "Home".
  *
- * CONNECTS TO: lib/endpoints.ts (recommendationsApi, marksApi), lib/hooks.ts, components/MarkCard.tsx, components/ui.tsx.
+ * CONNECTS TO: lib/endpoints.ts (recommendationsApi, marksApi), components/MapView.tsx, MarkCard.tsx, HeroArt.tsx, Icon.tsx, ui.tsx, lib/hooks.ts.
  *
- * AI NOTE: Links go to /marks/new, /explore, /hunts, /my-marks, /marks/:id and /u/:username, pages added in later stages.
+ * AI NOTE: Links go to /marks/new, /explore, /hunts, /marks/:id, /hunts/:id and /u/:username (pages added in later stages).
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import HeroArt from "../components/HeroArt";
+import Icon, { type IconName } from "../components/Icon";
+import MapView, { type MapPinData } from "../components/MapView";
 import MarkCard from "../components/MarkCard";
-import { Avatar, EmptyState, Notice, PageHeader, Spinner } from "../components/ui";
+import { Avatar, EmptyState, Notice, Spinner } from "../components/ui";
 import { useAuth } from "../lib/auth";
-import { marksApi, recommendationsApi } from "../lib/endpoints";
+import { marksApi, recommendationsApi, type PublicMark } from "../lib/endpoints";
+import { CATEGORY_LABEL, categoryEmoji, thumbnailUrl } from "../lib/format";
 import { getBrowserPosition, useAsync } from "../lib/hooks";
 import type { PageRoute } from "../lib/page-registry";
 
 export const route: PageRoute = { path: "/", access: "public", title: "Home", nav: { label: "Home", order: 10 } };
+
+const STRIP: Array<{ icon: IconName; title: string; text: string }> = [
+  { icon: "compass", title: "Discover amazing places", text: "" },
+  { icon: "pin", title: "Mark your memories", text: "" },
+  { icon: "trophy", title: "Join hunts and win rewards", text: "" },
+  { icon: "shield", title: "Get help in emergencies", text: "" },
+  { icon: "users", title: "Be part of a thriving community", text: "" },
+];
 
 const FEATURES = [
   { icon: "📍", title: "Mark the spot", text: "Pin the exact place you have been, with the date, a description and how you got there." },
@@ -42,25 +55,50 @@ const FEATURES = [
   { icon: "🆘", title: "I am lost button", text: "Alert trusted contacts and nearby helpers when you need directions or help." },
 ];
 
+function HeroBanner({ tagline, text, children }: { tagline: string; text: string; children: ReactNode }) {
+  return (
+    <section className="hero-banner">
+      <HeroArt />
+      <div className="hero-copy">
+        <h1 className="hero-title">
+          E-Marks the <span className="spot">Spot</span>
+        </h1>
+        <div className="hero-eyebrow">{tagline}</div>
+        <p className="hero-text">{text}</p>
+        <div className="hero-actions">{children}</div>
+      </div>
+    </section>
+  );
+}
+
+function FeatureStrip() {
+  return (
+    <section className="feature-strip" aria-label="What you can do">
+      {STRIP.map((item) => (
+        <div className="feature-item" key={item.title}>
+          <span className="feature-icon">
+            <Icon name={item.icon} size={22} />
+          </span>
+          <strong>{item.title}</strong>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 function Landing() {
   return (
     <>
-      <section className="hero">
-        <h1>Mark the places you have been.</h1>
-        <p>
-          E Marks the Spot lets you pin your adventures to the map, keep the photos and stories, and share the fun with friends. Never lose a good
-          memory or a good place again.
-        </p>
-        <div className="hero-actions">
-          <Link to="/register" className="btn btn-primary">
-            Create your account
-          </Link>
-          <Link to="/login" className="btn btn-secondary">
-            Sign in
-          </Link>
-        </div>
-      </section>
-      <section className="grid" aria-label="What you can do">
+      <HeroBanner tagline="DISCOVER. EXPLORE. REMEMBER." text="Find amazing places, mark your memories, and be part of a community of explorers.">
+        <Link to="/register" className="btn btn-primary btn-lg">
+          Start exploring <Icon name="arrowRight" size={18} />
+        </Link>
+        <Link to="/login" className="btn btn-secondary btn-lg">
+          Sign in
+        </Link>
+      </HeroBanner>
+      <FeatureStrip />
+      <section className="grid" aria-label="Features">
         {FEATURES.map((f) => (
           <article className="card" key={f.title}>
             <div className="card-icon" aria-hidden="true">
@@ -73,6 +111,20 @@ function Landing() {
       </section>
     </>
   );
+}
+
+function uniqueMarks(...lists: PublicMark[][]): PublicMark[] {
+  const seen = new Set<string>();
+  const result: PublicMark[] = [];
+  for (const list of lists) {
+    for (const mark of list) {
+      if (!seen.has(mark.id)) {
+        seen.add(mark.id);
+        result.push(mark);
+      }
+    }
+  }
+  return result;
 }
 
 function Dashboard() {
@@ -93,95 +145,166 @@ function Dashboard() {
     }
   }
 
+  const data = feed.data;
+  const pool = data ? uniqueMarks(data.trending, data.forYou) : [];
+  const pins: MapPinData[] = pool
+    .filter((m) => !m.location.approximate)
+    .slice(0, 40)
+    .map((m) => ({
+      id: m.id,
+      lat: m.location.lat,
+      lng: m.location.lng,
+      title: m.title,
+      subtitle: `by @${m.owner.username}`,
+      href: `/marks/${m.id}`,
+      emoji: categoryEmoji(m.category),
+    }));
+  const featured = data?.trending[0] ?? data?.forYou[0] ?? null;
+  const trending = (data?.trending ?? []).slice(0, 4);
+  const community = (data?.forYou ?? []).slice(0, 6);
+
   return (
     <>
-      <PageHeader
-        title={`Hello, ${user?.displayName ?? "explorer"} 👋`}
-        subtitle="Ready to mark a new spot?"
-        actions={
-          <>
-            <Link to="/marks/new" className="btn btn-primary">
-              📍 Mark this spot
-            </Link>
-            <Link to="/explore" className="btn btn-secondary">
-              🧭 Explore
-            </Link>
-            <Link to="/hunts" className="btn btn-secondary">
-              🗺️ Hunts
-            </Link>
-          </>
-        }
-      />
+      <HeroBanner tagline="DISCOVER. EXPLORE. REMEMBER." text={`Welcome back, ${user?.displayName ?? "explorer"}. Ready to mark a new spot?`}>
+        <Link to="/marks/new" className="btn btn-primary btn-lg">
+          <Icon name="plus" size={18} /> Mark a spot
+        </Link>
+        <Link to="/explore" className="btn btn-secondary btn-lg">
+          Start exploring <Icon name="arrowRight" size={18} />
+        </Link>
+      </HeroBanner>
 
-      {memories.data && memories.data.items.length > 0 ? (
-        <section>
-          <h2 className="section-title">On this day ✨</h2>
-          <div className="cards-grid">
-            {memories.data.items.slice(0, 3).map((m) => (
-              <div key={m.id} className="stack">
-                <MarkCard mark={m} />
-                <span className="muted small">
-                  {m.yearsAgo} year{m.yearsAgo === 1 ? "" : "s"} ago
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      <div className="spread" style={{ marginTop: 28 }}>
-        <h2 className="section-title" style={{ margin: 0 }}>
-          For you
-        </h2>
-        <button type="button" className="btn btn-ghost" onClick={() => void useMyLocation()}>
-          {position ? "📍 Using your location" : "Use my location for better suggestions"}
-        </button>
-      </div>
-      {locationError ? <Notice kind="warn">{locationError}</Notice> : null}
-
-      {feed.loading && !feed.data ? <Spinner label="Finding places for you..." /> : null}
       {feed.error ? <Notice kind="error">{feed.error}</Notice> : null}
+      {locationError ? <Notice kind="warn">{locationError}</Notice> : null}
+      {feed.loading && !data ? <Spinner label="Finding places for you..." /> : null}
 
-      {feed.data ? (
+      {data ? (
         <>
-          {feed.data.forYou.length > 0 ? (
-            <div className="cards-grid" style={{ marginTop: 12 }}>
-              {feed.data.forYou.map((m) => (
-                <MarkCard key={m.id} mark={m} />
-              ))}
-            </div>
-          ) : (
-            <div style={{ marginTop: 12 }}>
-              <EmptyState
-                icon="🌍"
-                title="Nothing to suggest yet"
-                action={
-                  <Link to="/marks/new" className="btn btn-primary">
-                    Mark your first spot
-                  </Link>
-                }
-              >
-                As more people share public marks, suggestions will appear here.
-              </EmptyState>
-            </div>
-          )}
+          <div className="dash-grid">
+            <section className="panel" aria-label="Live map">
+              <div className="panel-head">
+                <span className="live-chip">Live map</span>
+                <button type="button" className="btn btn-ghost" onClick={() => void useMyLocation()}>
+                  <Icon name="pin" size={16} /> {position ? "Using your location" : "Use my location"}
+                </button>
+              </div>
+              <MapView height={300} pins={pins} fit={pins.length > 0 && !position} me={position} focus={position ? { ...position, zoom: 12, nonce: position.lat + position.lng } : null} />
+            </section>
 
-          {feed.data.trending.length > 0 ? (
+            <section className="panel" aria-label="Featured">
+              {featured ? (
+                <>
+                  <Link to={`/marks/${featured.id}`} className="featured-cover">
+                    {featured.media[0] ? <img src={thumbnailUrl(featured.media[0].url, 700)} alt={featured.title} /> : <span className="featured-emoji">{categoryEmoji(featured.category)}</span>}
+                    <span className="featured-badge">Featured</span>
+                  </Link>
+                  <div className="panel-body" style={{ paddingTop: 14 }}>
+                    <h3 style={{ margin: "0 0 4px" }}>{featured.title}</h3>
+                    <p className="muted small" style={{ margin: "0 0 8px" }}>
+                      {featured.location.approximate ? "Approximate area" : featured.placeName ?? CATEGORY_LABEL[featured.category]} · by @{featured.owner.username}
+                    </p>
+                    {featured.description ? <p className="muted">{featured.description.slice(0, 110)}</p> : null}
+                    <Link to={`/marks/${featured.id}`} className="btn btn-primary btn-block">
+                      Open this mark
+                    </Link>
+                  </div>
+                </>
+              ) : (
+                <div className="panel-body" style={{ paddingTop: 16 }}>
+                  <EmptyState icon="✨" title="Nothing featured yet">
+                    Public marks will appear here as people share them.
+                  </EmptyState>
+                </div>
+              )}
+            </section>
+
+            <section className="panel" aria-label="Trending">
+              <div className="panel-head">
+                <span>
+                  <Icon name="flame" size={18} /> Trending now
+                </span>
+                <Link to="/explore" className="small">
+                  View all
+                </Link>
+              </div>
+              <div className="trend-list">
+                {trending.length === 0 ? <p className="muted small" style={{ padding: "0 16px 16px" }}>No trending marks yet.</p> : null}
+                {trending.map((m) => (
+                  <Link key={m.id} to={`/marks/${m.id}`} className="trend-item">
+                    <span className="trend-thumb">{m.media[0] ? <img src={thumbnailUrl(m.media[0].url, 160)} alt="" loading="lazy" /> : categoryEmoji(m.category)}</span>
+                    <span className="trend-text">
+                      <strong>{m.title}</strong>
+                      <small>{m.location.approximate ? "Approximate area" : m.placeName ?? CATEGORY_LABEL[m.category]}</small>
+                    </span>
+                    <span className="trend-score">
+                      <Icon name="flame" size={14} /> {m.stats.likes}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          </div>
+
+          <div className="dash-grid-2">
+            <section aria-label="Recent marks from our community">
+              <div className="spread" style={{ marginBottom: 12 }}>
+                <h2 style={{ margin: 0, fontSize: "1.15rem" }}>Recent marks from our community</h2>
+                <Link to="/explore" className="small">
+                  View all
+                </Link>
+              </div>
+              {community.length > 0 ? (
+                <div className="cards-grid">
+                  {community.map((m) => (
+                    <MarkCard key={m.id} mark={m} />
+                  ))}
+                </div>
+              ) : (
+                <EmptyState
+                  icon="🌍"
+                  title="Nothing to suggest yet"
+                  action={
+                    <Link to="/marks/new" className="btn btn-primary">
+                      Mark your first spot
+                    </Link>
+                  }
+                >
+                  As more people share public marks, suggestions will appear here.
+                </EmptyState>
+              )}
+            </section>
+
+            <aside className="promo-card" aria-label="Treasure hunts">
+              <Icon name="trophy" size={34} />
+              <h3>Join a treasure hunt</h3>
+              <p style={{ margin: 0 }}>Explore challenges, find hidden spots and win exciting rewards.</p>
+              <Link to="/hunts" className="btn">
+                View hunts <Icon name="arrowRight" size={16} />
+              </Link>
+            </aside>
+          </div>
+
+          {memories.data && memories.data.items.length > 0 ? (
             <>
-              <h2 className="section-title">Trending now 🔥</h2>
+              <h2 className="section-title">On this day ✨</h2>
               <div className="cards-grid">
-                {feed.data.trending.map((m) => (
-                  <MarkCard key={m.id} mark={m} />
+                {memories.data.items.slice(0, 3).map((m) => (
+                  <div key={m.id} className="stack">
+                    <MarkCard mark={m} />
+                    <span className="muted small">
+                      {m.yearsAgo} year{m.yearsAgo === 1 ? "" : "s"} ago
+                    </span>
+                  </div>
                 ))}
               </div>
             </>
           ) : null}
 
-          {feed.data.people.length > 0 ? (
+          {data.people.length > 0 ? (
             <>
               <h2 className="section-title">Explorers to follow</h2>
               <div className="card">
-                {feed.data.people.map((p) => (
+                {data.people.map((p) => (
                   <div className="person-row" key={p.id}>
                     <Avatar person={p} size={40} />
                     <div>
@@ -198,11 +321,11 @@ function Dashboard() {
             </>
           ) : null}
 
-          {feed.data.hunts.length > 0 ? (
+          {data.hunts.length > 0 ? (
             <>
-              <h2 className="section-title">Treasure hunts you may like 🗺️</h2>
+              <h2 className="section-title">Treasure hunts you may like</h2>
               <div className="cards-grid">
-                {feed.data.hunts.map((h) => (
+                {data.hunts.map((h) => (
                   <Link to={`/hunts/${h.id}`} key={h.id} className="card">
                     <h3>{h.title}</h3>
                     <p className="muted small">
@@ -216,6 +339,8 @@ function Dashboard() {
           ) : null}
         </>
       ) : null}
+
+      <FeatureStrip />
     </>
   );
 }

@@ -1,17 +1,27 @@
 /**
- * File: web/src/main.tsx
- * Purpose: Entry point of the E Marks the Spot website: mounts React with the router and the auth provider.
- * Project: E Marks the Spot
- * STATUS: NEW FILE
+ * PROJECT: E Marks the Spot
+ * FILE: web/src/main.tsx
+ * STATUS: UPDATED FILE - applies the chosen theme before the first paint and wraps the app in the ThemeProvider.
  *
- * AI NOTE: Provider order matters: BrowserRouter wraps AuthProvider wraps App.
+ * PURPOSE:
+ *   Entry point of the E Marks the Spot website: sets the theme, then mounts React with the theme provider, the router and the auth provider.
+ *
+ * DETAILED EXPLANATION:
+ *   - initTheme() runs first, before React renders anything, so the page opens in the person's theme instead of flashing the default one.
+ *   - PROVIDER ORDER matters: ThemeProvider (colours) wraps BrowserRouter (addresses), which wraps AuthProvider (who is signed in), which wraps App (pages).
+ *
+ * AI NOTE: Do not add pages here; pages register themselves (see lib/page-registry.ts).
  */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { AuthProvider } from "./lib/auth";
+import { ThemeProvider } from "./lib/theme";
+import { initTheme } from "./lib/themes";
 import "./styles/global.css";
+
+initTheme();
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {
@@ -20,11 +30,13 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <BrowserRouter>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
-    </BrowserRouter>
+    <ThemeProvider>
+      <BrowserRouter>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </BrowserRouter>
+    </ThemeProvider>
   </StrictMode>,
 );
 

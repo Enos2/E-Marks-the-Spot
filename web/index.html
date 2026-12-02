@@ -1,18 +1,22 @@
 <!--
-  File: web/index.html
-  Purpose: HTML shell for the E Marks the Spot website. Vite injects the app into #root.
-  Project: E Marks the Spot
-  STATUS: NEW FILE
-  AI NOTE: Set a strict Content-Security-Policy as an HTTP header on the production host (a meta tag would break Vite's dev mode).
+  PROJECT: E Marks the Spot
+  FILE: web/index.html
+  STATUS: UPDATED FILE - adds the favicon (logo mark) and a theme-colour that the theme system keeps in sync.
+
+  PURPOSE: HTML shell for the E Marks the Spot website. Vite injects the app into #root.
+
+  DETAILED EXPLANATION: The favicon is web/public/favicon.svg. The <meta name="theme-color"> value is updated by lib/themes.ts so that the browser bar on
+  phones matches the chosen theme. Set a strict Content-Security-Policy as an HTTP header on the production host (a meta tag would break Vite's dev mode).
 -->
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="referrer" content="no-referrer" />
-    <meta name="theme-color" content="#0f766e" />
-    <meta name="description" content="E Marks the Spot - mark the places you have been, keep the memories and share the adventure." />
+    <meta name="theme-color" content="#f8efdd" />
+    <meta name="description" content="E Marks the Spot - discover, explore and remember the places you have been." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>E Marks the Spot</title>
   </head>
   <body>

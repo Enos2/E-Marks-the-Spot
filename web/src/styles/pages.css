@@ -1,0 +1,191 @@
+/*
+ * PROJECT: E Marks the Spot
+ * FILE: web/src/styles/pages.css
+ * STATUS: NEW FILE
+ *
+ * PURPOSE:
+ *   Styles for the page-level layouts of the website's main screens: profile header, settings panels, the activity (notifications) list, the map toolbar and
+ *   the lists on the Explore page.
+ *
+ * DETAILED EXPLANATION:
+ *   Uses only the theme tokens (see lib/themes.ts), so every theme looks right. Imported by the pages that need it (Explore, Map, Activity, Profile, Settings).
+ *   Groups: PROFILE, SETTINGS, ACTIVITY, MAP AND EXPLORE.
+ *
+ * AI NOTE: Use tokens only. Search web/src before renaming a class.
+ */
+
+/* ---------- Profile ---------- */
+.profile-head {
+  display: flex;
+  gap: 22px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+
+.profile-info {
+  flex: 1;
+  min-width: 220px;
+}
+
+.profile-info h1 {
+  margin: 0;
+  font-size: 1.7rem;
+}
+
+.profile-stats {
+  display: flex;
+  gap: 26px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.profile-stat {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+button.profile-stat {
+  cursor: pointer;
+}
+
+.profile-stat strong {
+  display: block;
+  font-size: 1.3rem;
+}
+
+/* ---------- Settings ---------- */
+.settings-card {
+  display: grid;
+  gap: 18px;
+  margin-bottom: 20px;
+}
+
+.settings-card h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.settings-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-row:last-child {
+  border-bottom: 0;
+}
+
+.avatar-edit {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.danger-zone {
+  border-color: var(--accent);
+}
+
+/* ---------- Activity ---------- */
+.notif-list {
+  padding: 0;
+  overflow: hidden;
+}
+
+.notif-item {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 14px 18px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notif-item:last-child {
+  border-bottom: 0;
+}
+
+.notif-item:hover {
+  background: var(--surface-2);
+}
+
+.notif-item.unread {
+  background: var(--surface-2);
+}
+
+.notif-icon {
+  font-size: 1.35rem;
+  line-height: 1.2;
+}
+
+.notif-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.notif-body p {
+  margin: 2px 0 0;
+}
+
+.notif-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+  margin-top: 8px;
+}
+
+/* ---------- Map and Explore ---------- */
+.map-toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.map-toolbar .field {
+  min-width: 150px;
+}
+
+.place-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.place-item:last-child {
+  border-bottom: 0;
+}
+
+.place-emoji {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-size: 1.4rem;
+  flex: none;
+}
+
+/* File: web/src/styles/pages.css */
+/* End of file */

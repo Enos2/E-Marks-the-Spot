@@ -1,0 +1,230 @@
+/*
+ * PROJECT: E Marks the Spot
+ * FILE: web/src/styles/hunts.css
+ * STATUS: NEW FILE
+ *
+ * PURPOSE:
+ *   Styles for the treasure hunt screens and the AI assistant chat: hunt cards, fact lists, the progress bar, checkpoint cards, the "warmer / colder" hint banners,
+ *   chat bubbles, the leaderboard and player rows.
+ *
+ * DETAILED EXPLANATION:
+ *   Uses only theme tokens (see lib/themes.ts), so every theme looks right. Imported by the hunt components and pages and by the assistant page (which reuses the
+ *   chat bubble classes). Groups: HUNT CARDS, FACTS, PROGRESS AND CHECKPOINTS, HINTS, CHAT, LEADERBOARD, MEMBERS.
+ *
+ * AI NOTE: Use tokens only. Search web/src before renaming a class.
+ */
+
+/* ---------- Hunt cards ---------- */
+.hunt-card {
+  display: grid;
+  gap: 10px;
+  color: var(--text);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.hunt-card:hover {
+  text-decoration: none;
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-lg);
+}
+
+.hunt-card h3 {
+  margin: 0;
+}
+
+.hunt-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* ---------- Facts ---------- */
+.fact-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.fact-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.fact-list li:last-child {
+  border-bottom: 0;
+}
+
+/* ---------- Progress and checkpoints ---------- */
+.progress {
+  height: 12px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.progress > span {
+  display: block;
+  height: 100%;
+  background: var(--brand);
+  transition: width 0.4s ease;
+}
+
+.cp-card {
+  display: grid;
+  gap: 10px;
+}
+
+.cp-card.found {
+  border-color: var(--brand);
+}
+
+.cp-card.locked {
+  opacity: 0.7;
+}
+
+.cp-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cp-order {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: var(--on-brand);
+  font-weight: 800;
+  flex: none;
+}
+
+/* ---------- Hints ---------- */
+.hint-band {
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-weight: 700;
+}
+
+.hint-burning,
+.hint-hot {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.hint-warm {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.hint-cool {
+  background: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.hint-cold {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+/* ---------- Chat ---------- */
+.chat-box {
+  display: grid;
+  gap: 10px;
+  max-height: 440px;
+  overflow: auto;
+  padding: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  align-content: start;
+}
+
+.chat-msg {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.chat-msg.mine {
+  flex-direction: row-reverse;
+}
+
+.chat-bubble {
+  max-width: 78%;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.chat-msg.mine .chat-bubble {
+  background: var(--brand);
+  color: var(--on-brand);
+  border-color: transparent;
+}
+
+.chat-bubble small {
+  display: block;
+  opacity: 0.75;
+  margin-top: 2px;
+}
+
+/* ---------- Leaderboard ---------- */
+.leader-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.leader-row:last-child {
+  border-bottom: 0;
+}
+
+.leader-row.me {
+  background: var(--surface-2);
+}
+
+.rank-badge {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  font-weight: 800;
+  flex: none;
+}
+
+.leader-row:first-child .rank-badge {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+/* ---------- Members ---------- */
+.member-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.member-row:last-child {
+  border-bottom: 0;
+}
+
+/* File: web/src/styles/hunts.css */
+/* End of file */

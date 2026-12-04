@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/components/Icon.tsx
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE (FINAL) - adds the "sparkles" icon used by the AI Assistant menu item.
  *
  * PURPOSE:
  *   The website's icon set: simple, modern line icons drawn as SVG, used by the sidebar, top bar, bottom bar and dashboard.
@@ -38,7 +38,8 @@ export type IconName =
   | "chevronDown"
   | "flame"
   | "heart"
-  | "arrowRight";
+  | "arrowRight"
+  | "sparkles";
 
 const PATHS: Record<IconName, ReactNode> = {
   home: <path d="M3 11l9-8 9 8v9a2 2 0 0 1-2 2h-4v-7h-6v7H5a2 2 0 0 1-2-2z" />,
@@ -125,6 +126,12 @@ const PATHS: Record<IconName, ReactNode> = {
     <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
   ),
   arrowRight: <path d="M5 12h14M12 5l7 7-7 7" />,
+  sparkles: (
+    <>
+      <path d="M12 3l1.9 5.6 5.6 1.9-5.6 1.9L12 18l-1.9-5.6-5.6-1.9 5.6-1.9z" />
+      <path d="M19 3v4M21 5h-4" />
+    </>
+  ),
 };
 
 export default function Icon({ name, size = 20, className }: { name: IconName; size?: number; className?: string }) {

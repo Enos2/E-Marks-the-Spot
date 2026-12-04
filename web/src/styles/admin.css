@@ -1,0 +1,144 @@
+/*
+ * PROJECT: E Marks the Spot
+ * FILE: web/src/styles/admin.css
+ * STATUS: NEW FILE
+ *
+ * PURPOSE:
+ *   Styles for the admin panel: the section bar, data tables, the numbers (KPI) cards and the bar charts.
+ *
+ * DETAILED EXPLANATION:
+ *   Uses only theme tokens (see lib/themes.ts), so the panel looks right in every theme. Imported by the admin components. Groups: SECTION BAR, TABLES, KPI CARDS, CHARTS, SMALL HELPERS.
+ *
+ * AI NOTE: Use tokens only. Search web/src before renaming a class.
+ */
+
+/* ---------- Section bar ---------- */
+.admin-nav {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.admin-nav a {
+  padding: 8px 14px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.admin-nav a:hover {
+  background: var(--surface-2);
+  text-decoration: none;
+}
+
+.admin-nav a.active {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+/* ---------- Tables ---------- */
+.table-wrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.93rem;
+}
+
+.table th {
+  text-align: left;
+  padding: 10px 12px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.table tbody tr:hover td {
+  background: var(--surface-2);
+}
+
+/* ---------- KPI cards ---------- */
+.kpi-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  margin-bottom: 18px;
+}
+
+.kpi strong {
+  display: block;
+  font-size: 1.8rem;
+  line-height: 1.1;
+}
+
+.kpi .kpi-hint {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+/* ---------- Charts ---------- */
+.bar-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 120px;
+}
+
+.bar-col {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+
+.bar {
+  width: 100%;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: var(--brand);
+}
+
+/* ---------- Helpers ---------- */
+.perm-chip {
+  display: inline-block;
+  margin: 2px 4px 2px 0;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.json-box {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* File: web/src/styles/admin.css */
+/* End of file */

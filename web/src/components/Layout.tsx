@@ -1,8 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/components/Layout.tsx
- * STATUS: UPDATED FILE (REDESIGN, FINAL FORM) - the navigation moves to a SIDE bar (bottom tab bar on phones), with the logo at the top, a top bar with search,
- *         notifications and the theme toggle, public pages without the sidebar, and a split illustrated screen for sign-in and account recovery.
+ * STATUS: UPDATED FILE (FINAL) - only change: the menu icons for the Assistant (sparkles) and the Admin panel (shield) were added to NAV_ICONS.
  *
  * PURPOSE:
  *   The page frame of the E Marks the Spot website. It chooses the right frame for who is looking, and puts every page inside it.
@@ -18,10 +17,9 @@
  *     4. SIGNED OUT - sign-in, register, forgot/reset password, verify email and 2FA setup: a split screen with the illustrated landscape and the logo on one
  *        side and the form on the other.
  *   MENU: built from the pages that declare a `nav` entry (lib/page-registry.ts); the "＋ Mark" entry is shown as the big button instead. Icons are chosen by
- *   page address in NAV_ICONS. New pages appear in the menu automatically.
+ *   page address in NAV_ICONS. New pages appear in the menu automatically (with a generic pin icon unless NAV_ICONS names one).
  *   TOP SEARCH: typing 2 or more letters and pressing Enter opens /explore?tab=search&q=... (the Explore page reads these).
  *   BANNERS: an announcement from the admin team (info / warning / critical) and, for members whose email is not verified, a reminder with "Resend email".
- *   The links /u/<username>, /notifications, /settings, /map and /admin lead to pages added in later stages; until then they show "Page not found".
  *
  * CONNECTS TO: lib/page-registry.ts, lib/auth.tsx, lib/endpoints.ts, components/HelpButton.tsx, Logo.tsx, Icon.tsx, HeroArt.tsx, ThemeControls.tsx.
  *
@@ -52,6 +50,8 @@ const NAV_ICONS: Record<string, IconName> = {
   "/collections": "folder",
   "/notifications": "activity",
   "/activity": "activity",
+  "/assistant": "sparkles",
+  "/admin": "shield",
 };
 
 export default function Layout() {

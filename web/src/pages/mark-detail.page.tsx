@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/pages/mark-detail.page.tsx
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE - adds the "Save to collection" button (for every signed-in visitor) and its window.
  *
  * PURPOSE:
  *   The page of one mark (/marks/:id): everything about it, and everything a visitor or the owner can do with it.
@@ -10,18 +10,20 @@
  *   FOR EVERYONE WHO MAY SEE THE MARK: the photo gallery, story, map (a pin, or an approximate circle when the owner hid the location), the footstep
  *   trail when the owner shared it, like, comments and replies, and "similar marks". A mark the viewer may not see simply shows "not found"
  *   (the server never reveals that a private mark exists).
- *   FOR SIGNED-IN VISITORS: Like, Reshare (public marks of other people), and Report.
+ *   FOR SIGNED-IN VISITORS: Like, Reshare (public marks of other people), Save to collection (the mark goes into one or more of their collections; this never changes who can
+ *   see the mark), and Report.
  *   FOR THE OWNER: Edit (a window with the whole form plus photo add/remove), Share links, "Write my story" (the AI turns the mark into a diary entry, a
  *   social post or a short story, using only this mark's own details and never a hidden place name), and Delete (moves it to the trash for 30 days).
  *   A notice can arrive from the create page (for example "these photos could not be uploaded").
  *   The page is public (access "public"): visitors without an account can open public marks and shared-by-owner marks.
  *
- * CONNECTS TO: components/MarkBody.tsx, Comments.tsx, MarkForm.tsx, PhotoTools.tsx, ShareDialog.tsx, ReportDialog.tsx, MarkCard.tsx; lib/endpoints.ts.
+ * CONNECTS TO: components/MarkBody.tsx, Comments.tsx, MarkForm.tsx, PhotoTools.tsx, ShareDialog.tsx, ReportDialog.tsx, MarkCard.tsx, AddToCollection.tsx; lib/endpoints.ts.
  *
  * AI NOTE: Keep the owner-only buttons behind mark.isMine (the server enforces it too). Never show coordinates for approximate locations.
  */
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import AddToCollection from "../components/AddToCollection";
 import Comments from "../components/Comments";
 import MarkBody from "../components/MarkBody";
 import MarkCard from "../components/MarkCard";
@@ -72,6 +74,7 @@ export default function MarkDetailPage() {
   const [editError, setEditError] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [saveOpen, setSaveOpen] = useState(false);
   const [storyOpen, setStoryOpen] = useState(false);
   const [storyStyle, setStoryStyle] = useState<"diary" | "social_post" | "short_story">("diary");
   const [storyText, setStoryText] = useState<string | null>(null);
@@ -202,6 +205,11 @@ export default function MarkDetailPage() {
         </button>
         <span className="muted">💬 {mark.stats.comments}</span>
         <span className="muted">🔁 {mark.stats.reshares}</span>
+        {signedIn ? (
+          <button type="button" className="btn btn-secondary" onClick={() => setSaveOpen(true)}>
+            📁 Save to collection
+          </button>
+        ) : null}
         {signedIn && !mark.isMine && mark.visibility === "public" ? (
           <button type="button" className="btn btn-secondary" onClick={() => void reshare()}>
             🔁 Reshare
@@ -248,6 +256,7 @@ export default function MarkDetailPage() {
 
       <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} markId={mark.id} />
       <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} targetType="mark" targetId={mark.id} />
+      {signedIn ? <AddToCollection open={saveOpen} markId={mark.id} onClose={() => setSaveOpen(false)} onSaved={() => setMessage("Collections updated.")} /> : null}
 
       <Modal open={storyOpen} title="Write my story" onClose={() => setStoryOpen(false)}>
         <div className="stack">

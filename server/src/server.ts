@@ -1,112 +1,123 @@
 /**
  * PROJECT: E Marks the Spot
- * FILE: server/src/server.ts
- * STATUS: UPDATED FILE - adds the hourly maintenance job (cleanup of old data) and a startup summary of the optional features.
+ * FILE: server/src/app.ts
+ * STATUS: UPDATED FILE - mounts two new route groups: /api/v1/collections and /api/v1/preferences (13 groups in total).
  *
  * PURPOSE:
- *   Process entry point for E Marks the Spot: creates the HTTP server with safe timeouts, starts listening, runs the scheduled cleanup
- *   job, and shuts down gracefully (SIGINT/SIGTERM) while logging unhandled errors.
+ *   Builds the Express application for E Marks the Spot: security layer, body parsing, request logging, health check, all module routes,
+ *   404 handling and error handling. Contains NO listen() call (see server.ts).
  *
  * DETAILED EXPLANATION:
- *   - TIMEOUTS protect against slow-request (Slowloris-style) attacks.
- *   - MAINTENANCE: 60 seconds after start, and then every hour, runMaintenance() (modules/admin/admin.ts) deletes expired tokens, old
- *     notifications, unused uploads, trashed marks/hunts and accounts older than 30 days, ends hunts past their end time, closes stale help alerts
- *     and wipes stale helper locations. A running job is never started twice at once. The job is idempotent, so running several server
- *     instances is safe (they just repeat harmless work). It is skipped when NODE_ENV=test.
- *   - STARTUP SUMMARY: the log lists which optional features are switched on (photos, AI, email, push, admin 2FA), so a missing key is obvious.
- *   - GRACEFUL SHUTDOWN: stops accepting connections, waits for requests to finish (max 10 s), closes the database pool, then exits.
+ *   ORDER MATTERS (top to bottom):
+ *     1. applySecurity()     request ids, helmet security headers, CORS allow-list, origin guard
+ *     2. globalLimiter       rate limit per IP for everything
+ *     3. JSON parsing        /api/v1/marks accepts up to 1 MB (a recorded trail can hold thousands of points); everything else 100 KB.
+ *                            The 1 MB parser is registered FIRST for that path; once a body is parsed the 100 KB parser skips it.
+ *     4. cookies, request logging (path only, never query strings), /health
+ *     5. the module routers (below), then notFoundHandler and errorHandler LAST.
+ *   ROUTE MAP (all under /api/v1):
+ *     /auth             sign-up, sign-in, tokens, 2FA, email verification, password reset
+ *     /users            profile, privacy, notifications, push tokens, devices, emergency contacts, helper mode, data export, account deletion
+ *     /marks            create/edit/delete marks, trails, nearby, map, search, share links, stats
+ *     /media            signed photo uploads, avatars
+ *     /social           likes, comments, reshares, follows, blocks, reports, home feed
+ *     /collections      named lists of marks (private / friends / public)
+ *     /preferences      theme on the account and notification switches
+ *     /hunts            treasure hunts, checkpoints, play, leaderboard, chat
+ *     /help             the "I am lost" alert system
+ *     /ai               AI assistant features
+ *     /recommendations  for-you, trending, places, people, hunts
+ *     /admin            ranked admin tools (every route needs an admin role and a permission)
+ *     /meta             public announcement banner and feature flags
+ *   GET /health and GET /api/v1 are public and reveal nothing sensitive.
  *
- * AI NOTE: Do not run migrations automatically here. Use "npm run migrate" (or migrate:prod) as a deliberate deployment step.
+ * CONNECTS TO: every module router, middleware/security-middleware.ts, config/config.ts.
+ *
+ * AI NOTE: Keep applySecurity() first and errorHandler last. New modules are mounted ONLY in the ROUTE MOUNTS block. The 1 MB limit is
+ *          deliberately limited to /api/v1/marks; do not raise the global limit. Uploads of files never go through this server (Cloudinary).
  */
-import http from "node:http";
-import { aiConfigured, cloudinaryEnabled, env, logger } from "./config/config";
-import { closePool } from "./db/database";
-import { createApp } from "./app";
-import { runMaintenance } from "./modules/admin/admin";
+import express, { type Application, type RequestHandler } from "express";
+import cookieParser from "cookie-parser";
+import { logger } from "./config/config";
+import { pingDatabase } from "./db/database";
+import {
+  applySecurity,
+  asyncHandler,
+  errorHandler,
+  globalLimiter,
+  notFoundHandler,
+} from "./middleware/security-middleware";
+import { adminRouter, publicMetaRouter } from "./modules/admin/admin";
+import { aiRouter } from "./modules/ai/ai";
+import { authRouter } from "./modules/auth/auth";
+import { collectionsRouter } from "./modules/collections/collections";
+import { helpRouter } from "./modules/help/help";
+import { huntsRouter } from "./modules/hunts/hunts";
+import { marksRouter } from "./modules/marks/marks";
+import { mediaRouter } from "./modules/media/media";
+import { preferencesRouter } from "./modules/preferences/preferences";
+import { recommendationsRouter } from "./modules/recommendations/recommendations";
+import { socialRouter } from "./modules/social/social";
+import { usersRouter } from "./modules/users/users";
 
-const app = createApp();
-const server = http.createServer(app);
-
-// Defences against slow-request (Slowloris-style) attacks.
-server.requestTimeout = 30_000;
-server.headersTimeout = 35_000;
-server.keepAliveTimeout = 61_000;
-
-server.listen(env.PORT, () => {
-  logger.info(
-    {
-      port: env.PORT,
-      env: env.NODE_ENV,
-      features: {
-        photos: cloudinaryEnabled,
-        ai: aiConfigured,
-        email: env.EMAIL_PROVIDER,
-        push: env.EXPO_PUSH_ENABLED,
-        adminTwoFactor: env.ADMIN_REQUIRE_2FA,
-      },
-    },
-    "E Marks the Spot server is listening",
-  );
-});
-
-/* ---------------- scheduled maintenance ---------------- */
-
-let maintenanceRunning = false;
-async function maintenanceTick(): Promise<void> {
-  if (maintenanceRunning) return;
-  maintenanceRunning = true;
-  try {
-    await runMaintenance();
-  } catch (err) {
-    logger.error({ err }, "Maintenance run failed");
-  } finally {
-    maintenanceRunning = false;
-  }
-}
-
-let firstRun: NodeJS.Timeout | null = null;
-let hourly: NodeJS.Timeout | null = null;
-if (env.NODE_ENV !== "test") {
-  firstRun = setTimeout(() => void maintenanceTick(), 60_000);
-  hourly = setInterval(() => void maintenanceTick(), 60 * 60 * 1000);
-  firstRun.unref();
-  hourly.unref();
-}
-
-/* ---------------- graceful shutdown ---------------- */
-
-let shuttingDown = false;
-async function shutdown(signal: string): Promise<void> {
-  if (shuttingDown) return;
-  shuttingDown = true;
-  logger.info({ signal }, "Shutting down gracefully");
-  if (firstRun) clearTimeout(firstRun);
-  if (hourly) clearInterval(hourly);
-
-  const forceExit = setTimeout(() => {
-    logger.error("Forced shutdown after timeout");
-    process.exit(1);
-  }, 10_000);
-  forceExit.unref();
-
-  server.close(async () => {
-    try {
-      await closePool();
-    } finally {
-      process.exit(0);
-    }
+const requestLogger: RequestHandler = (req, res, next) => {
+  const started = process.hrtime.bigint();
+  res.on("finish", () => {
+    const ms = Number(process.hrtime.bigint() - started) / 1e6;
+    // req.path excludes the query string on purpose: query strings can carry sensitive values.
+    logger.info(
+      { requestId: req.requestId, method: req.method, path: req.path, status: res.statusCode, ms: Math.round(ms), userId: req.auth?.userId },
+      "request",
+    );
   });
+  next();
+};
+
+export function createApp(): Application {
+  const app = express();
+
+  applySecurity(app);
+  app.use(globalLimiter);
+
+  // Bigger JSON limit ONLY for marks (footstep trails). Registered before the general parser, which then skips already-parsed bodies.
+  app.use("/api/v1/marks", express.json({ limit: "1mb", strict: true }));
+  app.use(express.json({ limit: "100kb", strict: true }));
+  app.use(cookieParser());
+  app.use(requestLogger);
+
+  app.get(
+    "/health",
+    asyncHandler(async (_req, res) => {
+      const database = await pingDatabase();
+      res.status(database ? 200 : 503).json({ status: database ? "ok" : "degraded", database });
+    }),
+  );
+
+  app.get("/api/v1", (_req, res) => {
+    res.json({ name: "E Marks the Spot API", version: "1.0.0", status: "ok" });
+  });
+
+  // ---------------------------------------------------------------------
+  // ROUTE MOUNTS - add new routers here, one line each.
+  // ---------------------------------------------------------------------
+  app.use("/api/v1/auth", authRouter);
+  app.use("/api/v1/users", usersRouter);
+  app.use("/api/v1/marks", marksRouter);
+  app.use("/api/v1/media", mediaRouter);
+  app.use("/api/v1/social", socialRouter);
+  app.use("/api/v1/collections", collectionsRouter);
+  app.use("/api/v1/preferences", preferencesRouter);
+  app.use("/api/v1/hunts", huntsRouter);
+  app.use("/api/v1/help", helpRouter);
+  app.use("/api/v1/ai", aiRouter);
+  app.use("/api/v1/recommendations", recommendationsRouter);
+  app.use("/api/v1/admin", adminRouter);
+  app.use("/api/v1/meta", publicMetaRouter);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+  return app;
 }
 
-process.on("SIGINT", () => void shutdown("SIGINT"));
-process.on("SIGTERM", () => void shutdown("SIGTERM"));
-process.on("unhandledRejection", (reason) => {
-  logger.error({ reason }, "Unhandled promise rejection");
-});
-process.on("uncaughtException", (err) => {
-  logger.fatal({ err }, "Uncaught exception - exiting");
-  process.exit(1);
-});
-
-// File: server/src/server.ts
+// File: server/src/app.ts
 // End of file

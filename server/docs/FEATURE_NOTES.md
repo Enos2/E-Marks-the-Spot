@@ -1,7 +1,7 @@
 <!--
   PROJECT: E Marks the Spot
   FILE: server/docs/FEATURE_NOTES.md
-  STATUS: UPDATED FILE - adds the entries for collection moderation/reports/export (migration 006) and the automated tests.
+  STATUS: UPDATED FILE - adds the entry for E-Rank (content ranking, migration 007).
 
   PURPOSE:
     An addendum to AI_HANDOFF.md. One short entry per feature that was added AFTER the original handoff was written, so developers and AI tools learn about new
@@ -45,10 +45,23 @@
 
 ## Automated tests (no new npm packages)
 - **Where:** `server/tests/` (see `server/tests/README.md`). Uses Node's built-in test runner through `tsx`. Run from `server/`: `npx tsx tests/run-all.ts`.
-- **Unit tests (always run, no database):** passwords, tokens, field encryption, text hygiene, TOTP (RFC 6238 vectors) and recovery codes, distance and trail maths, location fuzzing, paging cursors, and how a mark is shown to its owner versus a stranger.
-- **Database tests (opt-in):** set `TEST_DB=yes`. They create temporary users named `zt_...` and delete them afterwards. They check `canViewMarkSql`, `locationSearchableSql`, `canViewCollectionSql` and, over real HTTP, that private things answer 404 and hidden locations stay fuzzed. Run them against a Neon BRANCH, never against production data.
-- **Rule:** any change to visibility, blocking, location privacy or moderation must keep these tests green (add a test for any new privacy rule).
+- **Unit tests (always run, no database):** passwords, tokens, field encryption, text hygiene, TOTP (RFC 6238 vectors) and recovery codes, distance and trail maths, location fuzzing, paging cursors, how a mark is shown to its owner versus a stranger, and the ranking engine.
+- **Database tests (opt-in):** set `TEST_DB=yes`. They create temporary users named `zt_...` and delete them afterwards. They check `canViewMarkSql`, `locationSearchableSql`, `canViewCollectionSql`, the feed, and, over real HTTP, that private things answer 404 and hidden locations stay fuzzed. Run them against a Neon BRANCH, never against production data.
+- **Rule:** any change to visibility, blocking, location privacy, moderation or ranking must keep these tests green (add a test for any new privacy rule).
 - **tsconfig:** `tests/` is outside `src/`, so `npm run typecheck` does not check it. `tsx` runs it without type checking.
+
+## E-Rank: content ranking and feeds (migration 007)
+- **What:** the engine that decides what members see first. Read `server/docs/RANKING.md` before changing anything: it lists every formula, the reasons, the privacy guarantees and how to tune and measure.
+- **Server:** `src/lib/ranking.ts` (PURE scoring, no database; unit-tested), `src/modules/feed/feed.ts` at `/api/v1/feed` (home, following, trending, "show less" feedback, learned interests, admin explain). Tables `user_interests` and `feed_feedback` plus indexes (migration `007_feed_ranking.sql`).
+- **Rules (do not break):**
+  - Every candidate query contains `canViewMarkSql`, and each page is fetched AGAIN with it (cached lists hold only ids).
+  - A hidden-location mark never matches the "nearby" source and NEVER earns a proximity score.
+  - Location from the request is rounded to about 1 km, used only inside the request, never stored or logged.
+  - "Why" texts and any output never contain names of people or exact signals; friend engagement is used as a count only.
+  - Marks with 2 or more open reports are excluded; the viewer's own marks are excluded from Home and Following.
+  - Learned interests are visible and erasable only by their owner (`DELETE /feed/interests` sets `reset_at`; the engine ignores earlier activity).
+- **Web:** `lib/feed-api.ts`, `components/FeedMarkCard.tsx` (reason + "show less" menu with undo), the Home page (`pages/home.page.tsx`) uses the feed, `pages/feed-preferences.page.tsx` (`/settings/feed`).
+- **Gaps:** no impression tracking yet (engagement is not a click-through rate); no cold-start interest picker; the older `/recommendations` routes still exist and are used for people suggestions; not in the mobile app yet.
 
 <!--
   File: server/docs/FEATURE_NOTES.md

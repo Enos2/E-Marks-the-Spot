@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/tests/run-all.ts
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE - adds the ranking unit tests and the feed database tests.
  *
  * PURPOSE:
  *   The single entry point that runs every automated test of the server.
@@ -20,9 +20,11 @@ import { closePool } from "../src/db/database";
 import "./unit/security.test";
 import "./unit/geo-and-pagination.test";
 import "./unit/mark-privacy.test";
+import "./unit/ranking.test";
 import "./db/visibility.test";
 import "./db/collections.test";
 import "./db/api-privacy.test";
+import "./db/feed.test";
 
 after(async () => {
   await closePool();

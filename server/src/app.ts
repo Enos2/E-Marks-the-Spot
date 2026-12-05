@@ -1,8 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/src/app.ts
- * STATUS: UPDATED FILE - mounts all 12 route groups (auth, users, marks, media, social, hunts, help, ai, recommendations, admin, meta) and
- *         allows larger JSON bodies on /api/v1/marks so long footstep trails are accepted.
+ * STATUS: UPDATED FILE - mounts the feed (content ranking) routes at /api/v1/feed (14 route groups in total).
  *
  * PURPOSE:
  *   Builds the Express application for E Marks the Spot: security layer, body parsing, request logging, health check, all module routes,
@@ -22,6 +21,9 @@
  *     /marks            create/edit/delete marks, trails, nearby, map, search, share links, stats
  *     /media            signed photo uploads, avatars
  *     /social           likes, comments, reshares, follows, blocks, reports, home feed
+ *     /collections      named lists of marks (private / friends / public) and the moderators' collection tools (/collections/admin)
+ *     /preferences      theme on the account and notification switches
+ *     /feed             E-Rank content ranking: home, following and trending feeds, "show less" choices, learned interests
  *     /hunts            treasure hunts, checkpoints, play, leaderboard, chat
  *     /help             the "I am lost" alert system
  *     /ai               AI assistant features
@@ -49,10 +51,13 @@ import {
 import { adminRouter, publicMetaRouter } from "./modules/admin/admin";
 import { aiRouter } from "./modules/ai/ai";
 import { authRouter } from "./modules/auth/auth";
+import { collectionsRouter } from "./modules/collections/collections";
+import { feedRouter } from "./modules/feed/feed";
 import { helpRouter } from "./modules/help/help";
 import { huntsRouter } from "./modules/hunts/hunts";
 import { marksRouter } from "./modules/marks/marks";
 import { mediaRouter } from "./modules/media/media";
+import { preferencesRouter } from "./modules/preferences/preferences";
 import { recommendationsRouter } from "./modules/recommendations/recommendations";
 import { socialRouter } from "./modules/social/social";
 import { usersRouter } from "./modules/users/users";
@@ -61,7 +66,7 @@ const requestLogger: RequestHandler = (req, res, next) => {
   const started = process.hrtime.bigint();
   res.on("finish", () => {
     const ms = Number(process.hrtime.bigint() - started) / 1e6;
-    // req.path excludes the query string on purpose: query strings can carry sensitive values.
+    // req.path excludes the query string on purpose: query strings can carry sensitive values (the feed receives a rough location there).
     logger.info(
       { requestId: req.requestId, method: req.method, path: req.path, status: res.statusCode, ms: Math.round(ms), userId: req.auth?.userId },
       "request",
@@ -102,6 +107,9 @@ export function createApp(): Application {
   app.use("/api/v1/marks", marksRouter);
   app.use("/api/v1/media", mediaRouter);
   app.use("/api/v1/social", socialRouter);
+  app.use("/api/v1/collections", collectionsRouter);
+  app.use("/api/v1/preferences", preferencesRouter);
+  app.use("/api/v1/feed", feedRouter);
   app.use("/api/v1/hunts", huntsRouter);
   app.use("/api/v1/help", helpRouter);
   app.use("/api/v1/ai", aiRouter);

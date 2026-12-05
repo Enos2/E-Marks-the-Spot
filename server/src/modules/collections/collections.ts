@@ -1,7 +1,8 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/src/modules/collections/collections.ts
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE - adds moderation (hidden / removed collections vanish for everyone except the owner), the member report route, the data-export route, the mounting of the
+ *         moderators' router (/admin) and exports canViewCollectionSql() so the tests can check the privacy rule directly.
  *
  * PURPOSE:
  *   Collections: named lists of marks that a member can keep private, share with friends or make public. Mounted at /api/v1/collections.
@@ -10,27 +11,31 @@
  *   ROUTES (all JSON; * = signed-in required, the others work for visitors too when the collection is public)
  *     GET    /mine *                    my collections, newest first, 20 per page. Optional ?markId=<id> adds "containsMark" to each (for the "Save to collection" window).
  *     GET    /by-user/:userId           another member's collections that the viewer may see (used on profiles).
+ *     GET    /export *                  ALL my collections with the ids of the marks inside (for "download my data"; only marks I may still see are listed).
+ *     ANY    /admin/...                 the moderators' tools (see modules/admin/admin-collections.ts). Needs an admin role AND the content.moderate permission.
  *     POST   /by-mark/:markId *         body {add: [collectionId...], remove: [collectionId...]}: put one mark in or out of several of MY collections in one request.
  *     POST   /  *                       create {title, description?, visibility?}. Up to 50 collections per member.
  *     GET    /:id                       one collection (404 if the viewer may not see it).
  *     PATCH  /:id *                     owner: change title, description (null clears it) or visibility.
  *     DELETE /:id *                     owner: delete the collection (the marks themselves are NOT deleted).
+ *     POST   /:id/report *              body {reason}: report someone else's collection to the moderators (max 20 reports a day; a second open report by the same person is ignored).
  *     GET    /:id/marks                 the marks inside, newest first, 12-50 per page, each one checked against the normal mark privacy rules.
  *     POST   /:id/marks *               owner: add one mark {markId}. The owner must be allowed to SEE that mark (own marks, or others' visible marks). Up to 500 marks per collection.
  *     DELETE /:id/marks/:markId *       owner: remove a mark from the collection.
  *   PRIVACY RULES (enforced in SQL together with the data, never afterwards)
- *     - A collection is visible to its owner always; to others only if the owner is active, nobody has blocked the other, and the visibility is public, or friends with a mutual follow.
+ *     - A collection is visible to its owner always (even when moderated; the owner sees "moderationStatus"). To others only if the owner is active, the collection is NOT hidden or
+ *       removed by moderators, nobody has blocked the other, and the visibility is public, or friends with a mutual follow.
  *     - Adding a mark to a collection NEVER changes who can see the mark. Listing the marks of a collection filters every mark with canViewMarkSql(), so private marks of
  *       other people vanish for the viewer even inside a public collection. The "markCount" and the cover photos shown on cards use the same filter (so a card never leaks that a hidden mark exists).
  *     - Things the viewer may not see answer 404, never 403.
  *   LIMITS: title 1-80 characters, description up to 500, 50 collections per member, 500 marks per collection, writes limited by writeLimiter.
  *
- * CONNECTS TO: lib/visibility.ts (canViewMarkSql, assertCanViewMark), lib/mark-view.ts (markSelectSql, serializeMarks), lib/pagination.ts, security-core.ts (sanitizeUserText).
+ * CONNECTS TO: lib/visibility.ts (canViewMarkSql, assertCanViewMark), lib/mark-view.ts (markSelectSql, serializeMarks), lib/pagination.ts, security-core.ts (sanitizeUserText),
+ *   modules/admin/admin-collections.ts.
  *
- * KNOWN GAPS (future work): collections are not yet included in the "download my data" export (users module), and cannot yet be reported by members (the reports module
- *   only knows user, mark, comment, media). Deleting an account removes its collections automatically (ON DELETE CASCADE).
+ * KNOWN GAPS (future work): not in the mobile app yet. Deleting an account removes its collections automatically (ON DELETE CASCADE).
  *
- * AI NOTE: Declare static routes (/mine, /by-user/..., /by-mark/...) BEFORE the /:id routes. Never skip canViewMarkSql when selecting marks.
+ * AI NOTE: Declare static routes (/mine, /by-user/..., /by-mark/..., /export, /admin) BEFORE the /:id routes. Never skip canViewMarkSql when selecting marks.
  */
 import { Router, type Request } from "express";
 import { z } from "zod";
@@ -40,6 +45,7 @@ import { sanitizeUserText } from "../../security/security-core";
 import { applyCursor, buildPage, decodeCursor, pageQuerySchema } from "../../lib/pagination";
 import { assertCanViewMark, canViewMarkSql } from "../../lib/visibility";
 import { markSelectSql, serializeMarks, type MarkRow } from "../../lib/mark-view";
+import { adminCollectionsRouter } from "../admin/admin-collections";
 
 export const collectionsRouter = Router();
 
@@ -85,6 +91,7 @@ const setForMarkSchema = z
     remove: z.array(z.string().uuid()).max(50).default([]),
   })
   .strict();
+const reportSchema = z.object({ reason: z.string().trim().min(3).max(1000) }).strict();
 
 /* ------------------------------------------------------------------ */
 /* Shared SQL and helpers                                               */
@@ -99,6 +106,7 @@ interface CollectionRow {
   title: string;
   description: string | null;
   visibility: string;
+  moderation_status: string;
   created_at: Date;
   updated_at: Date;
   cursor_t: string;
@@ -107,15 +115,19 @@ interface CollectionRow {
   contains_mark: boolean;
 }
 
-/** Who may see a collection (aliases: c = collections, co = its owner). Same shape as canViewMarkSql. */
-function canViewCollectionSql(viewerParam: string, c = "c", o = "co"): string {
+/**
+ * Who may see a collection (aliases: c = collections, co = its owner). Same shape as canViewMarkSql.
+ * Exported so the automated tests check the REAL rule, not a copy of it.
+ */
+export function canViewCollectionSql(viewerParam: string, c = "c", o = "co"): string {
   const v = `${viewerParam}::uuid`;
   return `(
     ${o}.status = 'active'
     AND (
       ${c}.owner_id = ${v}
       OR (
-        NOT EXISTS (
+        ${c}.moderation_status = 'ok'
+        AND NOT EXISTS (
           SELECT 1 FROM blocks b
            WHERE (b.blocker_id = ${v} AND b.blocked_id = ${c}.owner_id)
               OR (b.blocker_id = ${c}.owner_id AND b.blocked_id = ${v})
@@ -143,7 +155,7 @@ function canViewCollectionSql(viewerParam: string, c = "c", o = "co"): string {
  */
 function collectionSelectSql(viewerParam: string, markParam: string | null): string {
   return `SELECT c.id, c.owner_id, co.username AS owner_username, co.display_name AS owner_display_name, co.avatar_url AS owner_avatar_url,
-    c.title, c.description, c.visibility, c.created_at, c.updated_at, c.created_at::text AS cursor_t,
+    c.title, c.description, c.visibility, c.moderation_status, c.created_at, c.updated_at, c.created_at::text AS cursor_t,
     (SELECT count(*)::int FROM collection_marks cm JOIN marks m ON m.id = cm.mark_id JOIN users o ON o.id = m.owner_id
       WHERE cm.collection_id = c.id AND ${canViewMarkSql(viewerParam)}) AS mark_count,
     ARRAY(
@@ -169,6 +181,7 @@ function serializeCollection(row: CollectionRow, viewerId: string | null) {
     title: row.title,
     description: row.description,
     visibility: row.visibility,
+    moderationStatus: row.moderation_status,
     markCount: row.mark_count,
     covers: row.covers ?? [],
     containsMark: row.contains_mark,
@@ -245,6 +258,55 @@ collectionsRouter.get(
     res.json({ items: page.items.map((row) => serializeCollection(row, viewerId)), nextCursor: page.nextCursor });
   }),
 );
+
+/* ------------------------------------------------------------------ */
+/* Data export (used by "Download my data")                             */
+/* ------------------------------------------------------------------ */
+
+collectionsRouter.get(
+  "/export",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const me = req.auth!.userId;
+    const result = await query<{
+      id: string;
+      title: string;
+      description: string | null;
+      visibility: string;
+      moderation_status: string;
+      created_at: Date;
+      updated_at: Date;
+      marks: Array<{ markId: string; addedAt: string }>;
+    }>(
+      `SELECT c.id, c.title, c.description, c.visibility, c.moderation_status, c.created_at, c.updated_at,
+              COALESCE((
+                SELECT json_agg(json_build_object('markId', cm.mark_id, 'addedAt', cm.added_at) ORDER BY cm.added_at)
+                  FROM collection_marks cm JOIN marks m ON m.id = cm.mark_id JOIN users o ON o.id = m.owner_id
+                 WHERE cm.collection_id = c.id AND ${canViewMarkSql("$1")}
+              ), '[]'::json) AS marks
+         FROM collections c WHERE c.owner_id = $1::uuid ORDER BY c.created_at`,
+      [me],
+    );
+    res.json({
+      collections: result.rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        description: row.description,
+        visibility: row.visibility,
+        moderationStatus: row.moderation_status,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+        marks: row.marks,
+      })),
+    });
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/* Moderators' tools (declared before the /:id routes on purpose)       */
+/* ------------------------------------------------------------------ */
+
+collectionsRouter.use("/admin", adminCollectionsRouter);
 
 /* ------------------------------------------------------------------ */
 /* Put one mark in or out of several collections                        */
@@ -383,6 +445,35 @@ collectionsRouter.delete(
     const result = await query("DELETE FROM collections WHERE id = $1 AND owner_id = $2", [id, me]);
     if (!result.rowCount) throw new HttpError(404, "Collection not found.", "not_found");
     res.json({ deleted: true });
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/* Reporting                                                            */
+/* ------------------------------------------------------------------ */
+
+collectionsRouter.post(
+  "/:id/report",
+  requireAuth,
+  writeLimiter,
+  validate(idParams, "params"),
+  validate(reportSchema),
+  asyncHandler(async (req, res) => {
+    const me = req.auth!.userId;
+    const { id } = getParams<z.infer<typeof idParams>>(req);
+    const { reason } = getBody<z.infer<typeof reportSchema>>(req);
+
+    const collection = await loadCollection(id, me); // 404 when the reporter cannot see it either
+    if (collection.owner_id === me) throw new HttpError(400, "You cannot report your own collection.", "bad_request");
+
+    const recent = await query<{ n: number }>("SELECT count(*)::int AS n FROM reports WHERE reporter_id = $1 AND created_at > now() - interval '24 hours'", [me]);
+    if ((recent.rows[0]?.n ?? 0) >= 20) throw new HttpError(429, "You have sent many reports today. Please try again tomorrow.", "rate_limited");
+
+    const existing = await query("SELECT 1 FROM reports WHERE reporter_id = $1 AND target_type = 'collection' AND target_id = $2 AND status = 'open'", [me, id]);
+    if (!existing.rowCount) {
+      await query("INSERT INTO reports (reporter_id, target_type, target_id, reason) VALUES ($1, 'collection', $2, $3)", [me, id, sanitizeUserText(reason, 1000)]);
+    }
+    res.status(201).json({ reported: true });
   }),
 );
 

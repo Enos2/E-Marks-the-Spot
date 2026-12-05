@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/pages/collection-detail.page.tsx
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE - adds the "Report" button for other people's collections (with its window) and a notice for the owner when a moderator hid or removed the collection.
  *
  * PURPOSE:
  *   The page of one collection (/collections/:id): its marks, and for the owner the tools to manage it.
@@ -9,8 +9,9 @@
  * DETAILED EXPLANATION:
  *   EVERYONE WHO MAY SEE IT: the title, description, owner, who can see it, and the marks inside as cards (12 at a time, newest first). Marks the viewer may not see are simply absent,
  *   so the count may be lower than what the owner sees. A collection the viewer may not see shows "not found" (the server never confirms it exists).
+ *   OTHER PEOPLE'S COLLECTIONS: a "Report" button opens a small window where the member explains the problem; the moderators receive it.
  *   THE OWNER ALSO GETS: "Add marks" (a window listing their own marks, searchable, with an Add button per mark), "Edit" (title, description, who can see it), "Delete" (the marks themselves are kept),
- *   "Remove" under each mark card, and, for public collections, a link to copy and share.
+ *   "Remove" under each mark card, and, for public collections, a link to copy and share. If a moderator hid or removed the collection, a notice tells the owner that nobody else can see it.
  *
  * CONNECTS TO: lib/collections-api.ts, lib/endpoints.ts (marksApi.mine), components/MarkCard.tsx, CollectionForm.tsx, ui.tsx.
  *
@@ -111,6 +112,52 @@ function AddMarksModal({ collectionId, onClose, onAdded }: { collectionId: strin
   );
 }
 
+function ReportModal({ collectionId, onClose }: { collectionId: string; onClose: () => void }) {
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    if (reason.trim().length < 3) return setError("Please explain the problem in a few words.");
+    setBusy(true);
+    try {
+      await collectionsApi.report(collectionId, reason.trim());
+      setSent(true);
+    } catch (err) {
+      setError(describeError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open title="Report this collection" onClose={onClose}>
+      {sent ? (
+        <div className="stack">
+          <Notice kind="ok">Thank you. The moderators will look at it. The owner is not told who reported it.</Notice>
+          <button type="button" className="btn btn-primary" onClick={onClose}>
+            Close
+          </button>
+        </div>
+      ) : (
+        <form className="stack" onSubmit={submit} noValidate>
+          {error ? <Notice kind="error">{error}</Notice> : null}
+          <div className="field">
+            <label htmlFor="col-report">What is wrong with it?</label>
+            <textarea id="col-report" rows={4} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
+          </div>
+          <button type="submit" className="btn btn-primary" disabled={busy}>
+            {busy ? "Sending..." : "Send report"}
+          </button>
+        </form>
+      )}
+    </Modal>
+  );
+}
+
 export default function CollectionDetailPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
@@ -127,6 +174,7 @@ export default function CollectionDetailPage() {
   const [editBusy, setEditBusy] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const loadCollection = useCallback(async () => {
@@ -234,13 +282,22 @@ export default function CollectionDetailPage() {
                 🗑️ Delete
               </button>
             </div>
-          ) : null
+          ) : (
+            <button type="button" className="btn btn-ghost" onClick={() => setReportOpen(true)}>
+              🚩 Report
+            </button>
+          )
         }
       />
       {message ? <Notice kind="info">{message}</Notice> : null}
+      {collection.isMine && collection.moderationStatus !== "ok" ? (
+        <Notice kind="warn">
+          A moderator {collection.moderationStatus === "hidden" ? "hid" : "removed"} this collection because it broke the community rules. Nobody else can see it. Check your notifications for the reason.
+        </Notice>
+      ) : null}
       {collection.description ? <p className="pre-wrap" style={{ margin: 0 }}>{collection.description}</p> : null}
 
-      {collection.isMine && collection.visibility === "public" ? (
+      {collection.isMine && collection.visibility === "public" && collection.moderationStatus === "ok" ? (
         <div className="card row">
           <span className="muted small grow">Share this collection: {link}</span>
           <button
@@ -291,6 +348,8 @@ export default function CollectionDetailPage() {
           onAdded={() => undefined}
         />
       ) : null}
+
+      {reportOpen ? <ReportModal collectionId={id} onClose={() => setReportOpen(false)} /> : null}
     </div>
   );
 }

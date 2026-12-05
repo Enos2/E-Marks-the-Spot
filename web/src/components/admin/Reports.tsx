@@ -1,10 +1,10 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/components/admin/Reports.tsx
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE - understands reports about COLLECTIONS: a 🗂️ icon, an "Open" link, a filter choice, and a note that collections are hidden from Moderation -> Collections.
  *
  * PURPOSE:
- *   The admin "Reports" section: the queue of things members reported (people, marks, comments, photos) and the tools to decide on them.
+ *   The admin "Reports" section: the queue of things members reported (people, marks, comments, photos, collections) and the tools to decide on them.
  *
  * DETAILED EXPLANATION:
  *   - QUEUE: open, resolved or dismissed reports, optionally filtered by what was reported. Each card shows what was reported (a short preview), the reason, who reported it,
@@ -15,7 +15,9 @@
  *       (never someone of equal or higher rank). The owner of hidden content is told, without saying who reported.
  *       A short NOTE for the audit log.
  *     Resolving or dismissing closes ALL open reports about the same thing at once.
- *   - Links open the reported mark or profile when the admin may view it.
+ *   - COLLECTION REPORTS: "Open" shows the collection. To hide or remove it use Moderation -> Collections (that also closes the report and tells the owner). Here you can still
+ *     dismiss the report, or resolve it and suspend or ban the owner.
+ *   - Links open the reported mark, collection or profile when the admin may view it.
  *   Every decision is written to the audit log with the admin's name and the note.
  *
  * CONNECTS TO: lib/endpoints.ts (adminApi.reports / report / handleReport), components/admin/AdminContext.tsx, components/ui.tsx.
@@ -31,8 +33,8 @@ import { useAdmin } from "./AdminContext";
 import "../../styles/admin.css";
 
 type TabId = "open" | "resolved" | "dismissed";
-type Target = "" | "user" | "mark" | "comment" | "media";
-const TARGET_ICON: Record<string, string> = { user: "👤", mark: "📍", comment: "💬", media: "📸" };
+type Target = "" | "user" | "mark" | "comment" | "media" | "collection";
+const TARGET_ICON: Record<string, string> = { user: "👤", mark: "📍", comment: "💬", media: "📸", collection: "🗂️" };
 
 function ReviewModal({ id, onClose, onDone }: { id: string; onClose: () => void; onDone: () => void }) {
   const admin = useAdmin();
@@ -59,7 +61,14 @@ function ReviewModal({ id, onClose, onDone }: { id: string; onClose: () => void;
   }
 
   const link =
-    report?.targetType === "mark" ? `/marks/${report.targetId}` : report?.targetType === "user" && report.targetPreview ? `/u/${report.targetPreview}` : null;
+    report?.targetType === "mark"
+      ? `/marks/${report.targetId}`
+      : report?.targetType === "collection"
+        ? `/collections/${report.targetId}`
+        : report?.targetType === "user" && report.targetPreview
+          ? `/u/${report.targetPreview}`
+          : null;
+  const canHideContent = report !== undefined && report.targetType !== "user" && report.targetType !== "collection" && admin.can("content.moderate");
 
   return (
     <Modal open title="Review report" onClose={onClose} wide>
@@ -84,6 +93,9 @@ function ReviewModal({ id, onClose, onDone }: { id: string; onClose: () => void;
               Reported by @{report.reporter} · {timeAgo(report.createdAt)} · {report.openReportsForTarget} open report(s) about this
             </span>
             {report.status !== "open" ? <Notice kind="info">Already {report.status}{report.handledBy ? ` by @${report.handledBy}` : ""}.</Notice> : null}
+            {report.targetType === "collection" ? (
+              <Notice kind="info">To hide or remove this collection use Moderation, then the Collections tab. That also closes this report and tells the owner.</Notice>
+            ) : null}
           </div>
 
           {detail.data.otherReportsForTarget.length > 0 ? (
@@ -113,7 +125,7 @@ function ReviewModal({ id, onClose, onDone }: { id: string; onClose: () => void;
                     <label htmlFor="rep-enforce">Enforcement</label>
                     <select id="rep-enforce" value={enforcement} onChange={(e) => setEnforcement(e.target.value as typeof enforcement)}>
                       <option value="none">None</option>
-                      {admin.can("content.moderate") && report.targetType !== "user" ? <option value="hide_content">Hide or remove the content</option> : null}
+                      {canHideContent ? <option value="hide_content">Hide or remove the content</option> : null}
                       {admin.can("users.suspend") ? <option value="suspend_user">Suspend the person responsible</option> : null}
                       {admin.can("users.ban") ? <option value="ban_user">Ban the person responsible</option> : null}
                     </select>
@@ -183,6 +195,7 @@ export default function Reports() {
             <option value="mark">Marks</option>
             <option value="comment">Comments</option>
             <option value="media">Photos</option>
+            <option value="collection">Collections</option>
           </select>
         </div>
       </div>

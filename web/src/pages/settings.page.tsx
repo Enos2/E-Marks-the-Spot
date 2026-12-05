@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/pages/settings.page.tsx
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE - "Download my data" now also includes the member's collections (they are fetched from the collections export route and added to the downloaded file).
  *
  * PURPOSE:
  *   The Settings page (/settings): everything a member controls about their account, privacy, safety, security and data.
@@ -17,20 +17,21 @@
  *               current location so alerts near you reach you). Phone numbers and emails are stored encrypted on the server.
  *     SECURITY  two-factor login (turn on, turn off, new backup codes), change password (asks for the 2FA code when it is on), and the devices signed in to
  *               the account with "Sign out this device" and "Sign out everywhere".
- *     DATA      "Download my data" (everything the app holds about you as a file; asks for the password) and "Delete my account" (asks for the password and
+ *     DATA      "Download my data" (everything the app holds about you as a file, INCLUDING your collections; asks for the password) and "Delete my account" (asks for the password and
  *               the word DELETE; the account is hidden at once and erased for good after 30 days).
  *   Every change is confirmed with a message; errors are shown in plain words.
  *
- * CONNECTS TO: lib/endpoints.ts (usersApi, socialApi, uploadAvatar), lib/api.ts (authApi), lib/auth.tsx, components/ui.tsx.
+ * CONNECTS TO: lib/endpoints.ts (usersApi, socialApi, uploadAvatar), lib/collections-api.ts, lib/api.ts (authApi), lib/auth.tsx, components/ui.tsx.
  *
  * AI NOTE: Never show or log passwords. Contacts cannot clear a channel with an edit (the server patch only sets values); to remove a phone or email, delete the
- *          contact and add it again.
+ *          contact and add it again. The collections part of the data file is added HERE in the browser because the server's own export (users module) does not know collections yet.
  */
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Avatar, Notice, PageHeader, Spinner, Tabs } from "../components/ui";
 import { authApi, describeError } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { collectionsApi } from "../lib/collections-api";
 import {
   socialApi,
   uploadAvatar,
@@ -746,7 +747,15 @@ function DataSection() {
     setBusy(true);
     try {
       const data = await usersApi.exportData(exportPassword);
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      // The server's own export does not know collections yet, so they are fetched separately and added to the file here.
+      let collections: unknown = [];
+      try {
+        collections = (await collectionsApi.exportMine()).collections;
+      } catch {
+        collections = [];
+      }
+      const file = { ...(data as Record<string, unknown>), collections };
+      const blob = new Blob([JSON.stringify(file, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -782,7 +791,7 @@ function DataSection() {
 
       <form className="card settings-card" onSubmit={download}>
         <h2>Download my data</h2>
-        <p className="muted">Get a file with everything E Marks the Spot holds about you: your profile, marks and trails, comments, likes, follows, contacts and hunt activity.</p>
+        <p className="muted">Get a file with everything E Marks the Spot holds about you: your profile, marks and trails, collections, comments, likes, follows, contacts and hunt activity.</p>
         <div className="field">
           <label htmlFor="export-password">Your password</label>
           <input id="export-password" type="password" autoComplete="current-password" value={exportPassword} onChange={(e) => setExportPassword(e.target.value)} required />

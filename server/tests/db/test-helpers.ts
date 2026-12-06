@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/tests/db/test-helpers.ts
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE - createMark() can now set a place name (needed by the search privacy tests).
  *
  * PURPOSE:
  *   Small helpers shared by the database tests: create temporary members, marks, follows, blocks and collections, and remove them again.
@@ -46,12 +46,13 @@ export interface MarkOptions {
   lat?: number;
   lng?: number;
   title?: string;
+  placeName?: string;
 }
 
 export async function createMark(ownerId: string, options: MarkOptions = {}): Promise<string> {
   const result = await query<{ id: string }>(
-    `INSERT INTO marks (owner_id, title, location, visibility, hide_exact_location, moderation_status, deleted_at)
-     VALUES ($1, $2, ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography, $5, $6, $7, $8) RETURNING id`,
+    `INSERT INTO marks (owner_id, title, location, visibility, hide_exact_location, moderation_status, deleted_at, place_name)
+     VALUES ($1, $2, ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography, $5, $6, $7, $8, $9) RETURNING id`,
     [
       ownerId,
       options.title ?? "Test mark",
@@ -61,6 +62,7 @@ export async function createMark(ownerId: string, options: MarkOptions = {}): Pr
       options.hideExact ?? false,
       options.moderation ?? "ok",
       options.deleted ? new Date() : null,
+      options.placeName ?? null,
     ],
   );
   return result.rows[0]!.id;

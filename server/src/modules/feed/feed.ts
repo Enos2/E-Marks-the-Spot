@@ -1,33 +1,42 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/src/modules/feed/feed.ts
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE (E-Rank v2) - adds impression and open counters (POST /events), explicit interest picks (PUT /interests/explicit, POST /interests/skip), ranked search
+ *         (GET /search) and loads the new appeal signal for ranking.
  *
  * PURPOSE:
- *   The feed: serves the ranked lists of marks (Home, Following, Trending), the "show less" choices, and the member's control over what the feed has learned about them.
- *   Mounted at /api/v1/feed. The scoring itself is in lib/ranking.ts; this file finds candidates and loads the signals from the database.
+ *   The feed: serves the ranked lists of marks (Home, Following, Trending, Search), the "show less" choices, the interest picker and the member's control over what the feed has
+ *   learned about them. Mounted at /api/v1/feed. The scoring itself is in lib/ranking.ts; this file finds candidates and loads the signals from the database.
  *
  * DETAILED EXPLANATION:
  *   ROUTES (all JSON; * = signed in required)
  *     GET  /home *        personalised feed. Query: limit (1-30, default 12), cursor, and optionally lat + lng (the viewer's rough location, used only for this request).
  *     GET  /following *   marks of people the viewer follows, almost chronological.
  *     GET  /trending      what is trending now (works for visitors too; personal exclusions apply when signed in).
+ *     GET  /search        ranked search. Query: q (2-100 characters), limit, cursor, category, tag. Works for visitors (public marks only) and members (plus what they may see, plus their own).
  *       Each returns {items: [{mark, why}], nextCursor}. "why" is a short privacy-safe reason or null.
+ *     POST /events *      body {impressions: [markId...], opens: [markId...]}. Adds to ANONYMOUS hourly counters per mark (no user id is stored). Own marks, marks the viewer may not
+ *                         see, and unknown ids are ignored. Used by the apps to teach the ranking which marks people respond to.
  *     GET  /feedback *    my "show less" choices.        POST /feedback * and POST /feedback/undo *   add or remove one (kind + target).
- *     GET  /interests *   what the feed learned about me (top categories and tags).     DELETE /interests *   forget it (the engine then ignores everything I did before now).
+ *     GET  /interests *   what the feed learned about me (categories and tags), my explicit picks, and whether to ask the picker question.
+ *     PUT  /interests/explicit *   body {categories, tags}: my picks from "What do you enjoy?".      POST /interests/skip *   "not now".
+ *     DELETE /interests * forget what was LEARNED (the engine then ignores everything I did before now). Explicit picks stay until I change them.
  *     GET  /admin/explain/:markId   (admin with stats.read) the score parts of a mark as one viewer would get them, for tuning. Only for marks that viewer may see.
  *   HOW A PAGE IS BUILT: (1) load the viewer's profile (who they follow, past interactions, interests, "show less" choices); (2) gather about 250 CANDIDATE marks from five sources
  *   (following, trending, nearby, interest, exploration), every one filtered by the normal mark privacy rule canViewMarkSql; (3) load signals for the candidates in ONE query (photos,
- *   engagement in the last 48 hours, open reports, followers, friends who engaged); (4) score and order with lib/ranking.ts; (5) cut the page and re-fetch exactly those marks WITH the
- *   privacy rule again, so a mark made private a moment ago can never be shown from a cached list.
+ *   engagement and impressions in the last 48 hours, open reports, followers, friends who engaged); (4) score and order with lib/ranking.ts; (5) cut the page and re-fetch exactly those
+ *   marks WITH the privacy rule again, so a mark made private a moment ago can never be shown from a cached list.
+ *   SEARCH: candidates are the newest 300 visible marks whose title, place name, description or tags contain a typed word; they are scored by text relevance first (see ranking.ts).
+ *   PRIVACY: the PLACE NAME of a hidden-location mark is used neither for matching nor for scoring unless the viewer is its owner (otherwise a search could reveal where it is).
  *   PAGING: a cursor holds {offset, seed, asOf}. The same seed and asOf give the same order, and marks created after asOf are ignored, so scrolling shows a stable list without
- *   repeats. The ordered list (up to 200 items) is kept in memory for 5 minutes per viewer to make the next pages fast; it contains only ids and reasons.
- *   PRIVACY: location is rounded to about 1 km, used only inside the request and never stored or logged (the request logger records paths only). Hidden-location marks never match the
- *   "nearby" source and never earn a proximity score. "Friends engaged" is used as a COUNT only. Learned interests are visible and erasable by their owner only.
+ *   repeats. The ordered list (up to 200 items) is kept in memory for 5 minutes per viewer; it contains only ids and reasons.
+ *   PRIVACY (general): location is rounded to about 1 km, used only inside the request and never stored or logged. Hidden-location marks never match the "nearby" source and never
+ *   earn a proximity score. "Friends engaged" is used as a COUNT only. Learned interests are visible and erasable by their owner only. Impression counters hold no user id.
  *
- * CONNECTS TO: lib/ranking.ts, lib/visibility.ts, lib/mark-view.ts, middleware, db tables user_interests and feed_feedback (migration 007).
+ * CONNECTS TO: lib/ranking.ts, lib/visibility.ts, lib/mark-view.ts, middleware, db tables user_interests, feed_feedback (migration 007), mark_feed_hourly (migration 008).
  *
- * AI NOTE: Every candidate query MUST contain canViewMarkSql. Do not put names, coordinates or exact signals into "why". Keep the final re-fetch with canViewMarkSql.
+ * AI NOTE: Every candidate query MUST contain canViewMarkSql. Do not put names, coordinates or exact signals into "why". Keep the final re-fetch with canViewMarkSql. Never store who
+ *          saw what in mark_feed_hourly.
  */
 import { randomBytes } from "node:crypto";
 import { Router, type Request } from "express";
@@ -40,6 +49,9 @@ import {
   assembleFeed,
   rankCandidates,
   scoreCandidate,
+  scoreSearchResult,
+  textRelevance,
+  tokenizeQuery,
   type Candidate,
   type FeedKind,
   type SourceTag,
@@ -53,12 +65,16 @@ const getParams = <T>(req: Request): T => req.params as unknown as T;
 const getBody = <T>(req: Request): T => req.body as unknown as T;
 
 const FEED_DEPTH = 200;
+const SEARCH_CANDIDATES = 300;
 const CACHE_TTL_MS = 5 * 60_000;
 const CACHE_MAX_ENTRIES = 300;
 const INTEREST_TTL_MS = 6 * 3_600_000;
 const INTEREST_WINDOW_DAYS = 90;
 const INTERACTION_WINDOW_DAYS = 60;
 const MAX_FEEDBACK_ROWS = 500;
+const EXPLICIT_CATEGORY_WEIGHT = 0.7;
+const EXPLICIT_TAG_WEIGHT = 0.6;
+const TAG_REGEX = /^[a-z0-9][a-z0-9_-]{0,29}$/;
 
 /* ------------------------------------------------------------------ */
 /* Schemas                                                              */
@@ -71,14 +87,36 @@ const feedQuery = z.object({
   lng: z.coerce.number().min(-180).max(180).optional(),
 });
 
+const searchQuery = z.object({
+  q: z.string().trim().min(2).max(100),
+  limit: z.coerce.number().int().min(1).max(30).default(12),
+  cursor: z.string().max(300).optional(),
+  category: z.enum(MARK_CATEGORIES).optional(),
+  tag: z.string().regex(TAG_REGEX).optional(),
+});
+
 const cursorSchema = z.object({ o: z.number().int().min(0).max(1000), s: z.string().regex(/^[a-f0-9]{8}$/), a: z.number().int().positive() });
 
 const feedbackSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("hide_mark"), target: z.string().uuid() }).strict(),
   z.object({ kind: z.literal("less_author"), target: z.string().uuid() }).strict(),
   z.object({ kind: z.literal("less_category"), target: z.enum(MARK_CATEGORIES) }).strict(),
-  z.object({ kind: z.literal("less_tag"), target: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,29}$/) }).strict(),
+  z.object({ kind: z.literal("less_tag"), target: z.string().regex(TAG_REGEX) }).strict(),
 ]);
+
+const eventsSchema = z
+  .object({
+    impressions: z.array(z.string().uuid()).max(60).default([]),
+    opens: z.array(z.string().uuid()).max(20).default([]),
+  })
+  .strict();
+
+const explicitSchema = z
+  .object({
+    categories: z.array(z.enum(MARK_CATEGORIES)).max(7).default([]),
+    tags: z.array(z.string().regex(TAG_REGEX)).max(10).default([]),
+  })
+  .strict();
 
 const markParams = z.object({ markId: z.string().uuid() });
 const explainQuery = z.object({ viewerId: z.string().uuid().optional() });
@@ -101,13 +139,26 @@ function decodeFeedCursor(raw: string | undefined): { o: number; s: string; a: n
 }
 
 /* ------------------------------------------------------------------ */
-/* Viewer profile                                                       */
+/* Viewer profile and interests                                         */
 /* ------------------------------------------------------------------ */
 
 interface Interests {
-  categoryWeights: Record<string, number>;
-  tagWeights: Record<string, number>;
+  learnedCategories: Record<string, number>;
+  learnedTags: Record<string, number>;
+  explicitCategories: string[];
+  explicitTags: string[];
+  pickerDone: boolean;
   resetAt: Date | null;
+}
+
+interface InterestRow {
+  category_weights: Record<string, number>;
+  tag_weights: Record<string, number>;
+  computed_at: Date;
+  reset_at: Date | null;
+  explicit_categories: string[];
+  explicit_tags: string[];
+  picker_done_at: Date | null;
 }
 
 function emptyProfile(userId: string | null, location: { lat: number; lng: number } | null): ViewerProfile {
@@ -125,8 +176,17 @@ function emptyProfile(userId: string | null, location: { lat: number; lng: numbe
   };
 }
 
-/** Recalculates the member's interests from their own activity (newest counts most, half-life 30 days) and stores the result. */
-async function recomputeInterests(userId: string, resetAt: Date | null): Promise<Interests> {
+/** Learned weights plus the member's explicit picks (a pick counts at least 0.7 for a category and 0.6 for a tag). */
+function mergeInterests(interests: Interests): { categoryWeights: Record<string, number>; tagWeights: Record<string, number> } {
+  const categoryWeights = { ...interests.learnedCategories };
+  const tagWeights = { ...interests.learnedTags };
+  for (const key of interests.explicitCategories) categoryWeights[key] = Math.max(categoryWeights[key] ?? 0, EXPLICIT_CATEGORY_WEIGHT);
+  for (const key of interests.explicitTags) tagWeights[key] = Math.max(tagWeights[key] ?? 0, EXPLICIT_TAG_WEIGHT);
+  return { categoryWeights, tagWeights };
+}
+
+/** Recalculates the learned interests from the member's own activity (newest counts most, half-life 30 days) and stores them. */
+async function recomputeInterests(userId: string, resetAt: Date | null): Promise<{ learnedCategories: Record<string, number>; learnedTags: Record<string, number> }> {
   const windowStart = new Date(Date.now() - INTEREST_WINDOW_DAYS * 86_400_000);
   const since = resetAt && resetAt > windowStart ? resetAt : windowStart;
 
@@ -161,28 +221,35 @@ async function recomputeInterests(userId: string, resetAt: Date | null): Promise
     if (max <= 0) return {};
     return Object.fromEntries(entries.map(([key, value]) => [key, Math.round((value / max) * 1000) / 1000]));
   };
-  const categoryWeights = normalise(categories, 8);
-  const tagWeights = normalise(tags, 30);
+  const learnedCategories = normalise(categories, 8);
+  const learnedTags = normalise(tags, 30);
 
   await query(
     `INSERT INTO user_interests (user_id, category_weights, tag_weights, computed_at)
      VALUES ($1, $2::jsonb, $3::jsonb, now())
      ON CONFLICT (user_id) DO UPDATE SET category_weights = EXCLUDED.category_weights, tag_weights = EXCLUDED.tag_weights, computed_at = now()`,
-    [userId, JSON.stringify(categoryWeights), JSON.stringify(tagWeights)],
+    [userId, JSON.stringify(learnedCategories), JSON.stringify(learnedTags)],
   );
-  return { categoryWeights, tagWeights, resetAt };
+  return { learnedCategories, learnedTags };
 }
 
 async function loadInterests(userId: string): Promise<Interests> {
-  const cached = await query<{ category_weights: Record<string, number>; tag_weights: Record<string, number>; computed_at: Date; reset_at: Date | null }>(
-    "SELECT category_weights, tag_weights, computed_at, reset_at FROM user_interests WHERE user_id = $1",
+  const cached = await query<InterestRow>(
+    `SELECT category_weights, tag_weights, computed_at, reset_at, explicit_categories, explicit_tags, picker_done_at
+       FROM user_interests WHERE user_id = $1`,
     [userId],
   );
   const row = cached.rows[0];
+  const base = {
+    explicitCategories: row?.explicit_categories ?? [],
+    explicitTags: row?.explicit_tags ?? [],
+    pickerDone: Boolean(row?.picker_done_at),
+    resetAt: row?.reset_at ?? null,
+  };
   if (row && Date.now() - new Date(row.computed_at).getTime() < INTEREST_TTL_MS) {
-    return { categoryWeights: row.category_weights ?? {}, tagWeights: row.tag_weights ?? {}, resetAt: row.reset_at };
+    return { ...base, learnedCategories: row.category_weights ?? {}, learnedTags: row.tag_weights ?? {} };
   }
-  return recomputeInterests(userId, row?.reset_at ?? null);
+  return { ...base, ...(await recomputeInterests(userId, base.resetAt)) };
 }
 
 async function loadProfile(viewerId: string | null, location: { lat: number; lng: number } | null): Promise<ViewerProfile> {
@@ -222,8 +289,9 @@ async function loadProfile(viewerId: string | null, location: { lat: number; lng
     else if (row.kind === "less_category") profile.lessCategories.add(row.target_key);
     else if (row.kind === "less_tag") profile.lessTags.add(row.target_key);
   }
-  profile.categoryWeights = interests.categoryWeights;
-  profile.tagWeights = interests.tagWeights;
+  const merged = mergeInterests(interests);
+  profile.categoryWeights = merged.categoryWeights;
+  profile.tagWeights = merged.tagWeights;
   return profile;
 }
 
@@ -244,6 +312,8 @@ interface Metric {
   reshares_w: number;
   saves_w: number;
   saves_total: number;
+  impressions: number;
+  opens: number;
   open_reports: number;
   followers: number;
   owner_verified: boolean;
@@ -309,7 +379,10 @@ async function generateCandidates(
   }
 
   if (kind === "home") {
-    const topCategories = Object.keys(profile.categoryWeights).slice(0, 3);
+    const topCategories = Object.entries(profile.categoryWeights)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([category]) => category);
     const topTags = Object.entries(profile.tagWeights)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 8)
@@ -360,6 +433,8 @@ async function loadMetrics(ids: string[], viewerId: string | null, asOf: number)
         COALESCE((SELECT count(DISTINCT c.owner_id) FROM collection_marks cm JOIN collections c ON c.id = cm.collection_id
                    WHERE cm.mark_id = m.id AND cm.added_at > $2::timestamptz), 0)::float AS saves_w,
         (SELECT count(DISTINCT c.owner_id) FROM collection_marks cm JOIN collections c ON c.id = cm.collection_id WHERE cm.mark_id = m.id)::int AS saves_total,
+        COALESCE((SELECT sum(h.impressions) FROM mark_feed_hourly h WHERE h.mark_id = m.id AND h.hour >= date_trunc('hour', $2::timestamptz)), 0)::int AS impressions,
+        COALESCE((SELECT sum(h.opens) FROM mark_feed_hourly h WHERE h.mark_id = m.id AND h.hour >= date_trunc('hour', $2::timestamptz)), 0)::int AS opens,
         (SELECT count(*)::int FROM reports r WHERE r.target_type = 'mark' AND r.target_id = m.id AND r.status = 'open') AS open_reports,
         (SELECT count(*)::int FROM follows f WHERE f.followee_id = m.owner_id AND f.status = 'accepted') AS followers,
         (o.email_verified_at IS NOT NULL) AS owner_verified,
@@ -401,6 +476,8 @@ function toCandidate(pooled: Pooled, metric: Metric | undefined): Candidate {
     recentComments: metric?.comments_w ?? 0,
     recentReshares: metric?.reshares_w ?? 0,
     recentSaves: metric?.saves_w ?? 0,
+    impressions: metric?.impressions ?? 0,
+    opens: metric?.opens ?? 0,
     openReports: metric?.open_reports ?? 0,
     ownerFollowers: metric?.followers ?? 0,
     ownerVerified: metric?.owner_verified ?? false,
@@ -410,7 +487,7 @@ function toCandidate(pooled: Pooled, metric: Metric | undefined): Candidate {
 }
 
 /* ------------------------------------------------------------------ */
-/* Building and caching the ordered list                                */
+/* Building and caching the ordered lists                               */
 /* ------------------------------------------------------------------ */
 
 export interface FeedEntry {
@@ -436,24 +513,85 @@ export async function buildFeedIds(viewerId: string | null, kind: FeedKind, opts
   return assembleFeed(scored, rankOptions, opts.depth ?? FEED_DEPTH).map((s) => ({ id: s.id, why: s.reason }));
 }
 
+/** Ranked search: ids of the best matches for a typed query. Exported for the tests. */
+export async function searchMarkIds(
+  viewerId: string | null,
+  rawQuery: string,
+  opts: { asOf: number; category?: string; tag?: string },
+): Promise<string[]> {
+  const terms = tokenizeQuery(rawQuery);
+  if (terms.length === 0) throw new HttpError(400, "Please type at least two letters.", "validation");
+
+  const patterns = terms.map((term) => `%${term.replace(/[\\%_]/g, "\\$&")}%`);
+  const params: unknown[] = [viewerId, new Date(opts.asOf).toISOString(), patterns, terms];
+  let extra = "";
+  if (opts.category) {
+    params.push(opts.category);
+    extra += ` AND m.category = $${params.length}`;
+  }
+  if (opts.tag) {
+    params.push(opts.tag);
+    extra += ` AND $${params.length}::text = ANY(m.tags)`;
+  }
+
+  // PRIVACY: the place name of a hidden-location mark can be matched only by its owner.
+  const result = await query<MarkRow>(
+    `${markSelectSql("$1")}
+      WHERE ${canViewMarkSql("$1")} AND m.created_at <= $2::timestamptz
+        AND (
+          m.title ILIKE ANY($3::text[])
+          OR COALESCE(m.description, '') ILIKE ANY($3::text[])
+          OR m.tags && $4::text[]
+          OR (COALESCE(m.place_name, '') ILIKE ANY($3::text[]) AND (m.hide_exact_location = FALSE OR m.owner_id = $1::uuid))
+        )${extra}
+      ORDER BY m.created_at DESC, m.id DESC LIMIT ${SEARCH_CANDIDATES}`,
+    params,
+  );
+
+  const pool = new Map<string, Pooled>(result.rows.map((row) => [row.id, { row, sources: new Set<SourceTag>(["trending"]) }]));
+  const metrics = await loadMetrics([...pool.keys()], viewerId, opts.asOf);
+  const profile = await loadProfile(viewerId, null);
+
+  const scored: Array<{ id: string; score: number }> = [];
+  for (const pooled of pool.values()) {
+    const row = pooled.row;
+    const candidate = toCandidate(pooled, metrics.get(row.id));
+    const placeAllowed = !row.hide_exact_location || (viewerId !== null && row.owner_id === viewerId);
+    const text = textRelevance(terms, { title: row.title, placeName: placeAllowed ? row.place_name : null, description: row.description, tags: row.tags ?? [] });
+    if (text <= 0) continue;
+    const score = scoreSearchResult(candidate, text, profile, opts.asOf);
+    if (score !== null) scored.push({ id: row.id, score });
+  }
+  scored.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+  return scored.map((s) => s.id);
+}
+
 const cache = new Map<string, { at: number; entries: FeedEntry[] }>();
 
-function cacheKey(viewerId: string | null, kind: FeedKind, opts: FeedBuildOptions): string {
+function remember(key: string, entries: FeedEntry[]): void {
+  cache.set(key, { at: Date.now(), entries });
+  if (cache.size > CACHE_MAX_ENTRIES) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+}
+
+function recall(key: string): FeedEntry[] | null {
+  const hit = cache.get(key);
+  return hit && Date.now() - hit.at < CACHE_TTL_MS ? hit.entries : null;
+}
+
+function cacheKey(viewerId: string | null, kind: string, opts: FeedBuildOptions): string {
   const place = opts.location ? `${opts.location.lat.toFixed(2)},${opts.location.lng.toFixed(2)}` : "-";
   return `${viewerId ?? "anon"}|${kind}|${opts.seed}|${opts.asOf}|${place}`;
 }
 
 async function getRankedIds(viewerId: string | null, kind: FeedKind, opts: FeedBuildOptions): Promise<FeedEntry[]> {
   const key = cacheKey(viewerId, kind, opts);
-  const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.entries;
-
+  const hit = recall(key);
+  if (hit) return hit;
   const entries = await buildFeedIds(viewerId, kind, opts);
-  cache.set(key, { at: Date.now(), entries });
-  if (cache.size > CACHE_MAX_ENTRIES) {
-    const oldest = cache.keys().next().value;
-    if (oldest !== undefined) cache.delete(oldest);
-  }
+  remember(key, entries);
   return entries;
 }
 
@@ -471,34 +609,72 @@ async function fetchMarksOrdered(ids: string[], viewerId: string | null): Promis
 
 const roundArea = (value: number): number => Math.round(value * 100) / 100;
 
-async function servePage(req: Request, res: import("express").Response, kind: FeedKind): Promise<void> {
-  const viewerId = req.auth?.userId ?? null;
-  const qy = getQuery<z.infer<typeof feedQuery>>(req);
-  const cursor = decodeFeedCursor(qy.cursor);
-  const seed = cursor?.s ?? randomBytes(4).toString("hex");
-  const asOf = cursor?.a ?? Math.floor(Date.now() / 60_000) * 60_000;
-  const offset = cursor?.o ?? 0;
-  // Location is rounded to about 1 km, used only in this request and never stored.
-  const location = qy.lat !== undefined && qy.lng !== undefined ? { lat: roundArea(qy.lat), lng: roundArea(qy.lng) } : null;
-
-  const ranked = await getRankedIds(viewerId, kind, { asOf, seed, location });
-  const slice = ranked.slice(offset, offset + qy.limit);
+async function respondWithPage(
+  res: import("express").Response,
+  viewerId: string | null,
+  ranked: FeedEntry[],
+  offset: number,
+  limit: number,
+  seed: string,
+  asOf: number,
+): Promise<void> {
+  const slice = ranked.slice(offset, offset + limit);
   const rows = await fetchMarksOrdered(
     slice.map((entry) => entry.id),
     viewerId,
   );
   const marks = await serializeMarks(rows, viewerId);
   const why = new Map(slice.map((entry) => [entry.id, entry.why]));
-
-  const nextOffset = offset + qy.limit;
+  const nextOffset = offset + limit;
   res.json({
     items: marks.map((mark) => ({ mark, why: why.get(mark.id) ?? null })),
     nextCursor: nextOffset < ranked.length ? encodeFeedCursor({ o: nextOffset, s: seed, a: asOf }) : null,
   });
 }
 
+async function servePage(req: Request, res: import("express").Response, kind: FeedKind): Promise<void> {
+  const viewerId = req.auth?.userId ?? null;
+  const qy = getQuery<z.infer<typeof feedQuery>>(req);
+  const cursor = decodeFeedCursor(qy.cursor);
+  const seed = cursor?.s ?? randomBytes(4).toString("hex");
+  const asOf = cursor?.a ?? Math.floor(Date.now() / 60_000) * 60_000;
+  // Location is rounded to about 1 km, used only in this request and never stored.
+  const location = qy.lat !== undefined && qy.lng !== undefined ? { lat: roundArea(qy.lat), lng: roundArea(qy.lng) } : null;
+  const ranked = await getRankedIds(viewerId, kind, { asOf, seed, location });
+  await respondWithPage(res, viewerId, ranked, cursor?.o ?? 0, qy.limit, seed, asOf);
+}
+
 /* ------------------------------------------------------------------ */
-/* Routes: feeds                                                        */
+/* Impression and open counters                                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Adds to the ANONYMOUS hourly counters. Only marks of OTHER people that the viewer may see are counted; everything else is silently ignored.
+ * Exported for the tests.
+ */
+export async function recordFeedEvents(viewerId: string, impressions: string[], opens: string[]): Promise<void> {
+  const count = async (ids: string[], column: "impressions" | "opens"): Promise<void> => {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return;
+    await query(
+      `INSERT INTO mark_feed_hourly (mark_id, hour, ${column})
+       SELECT m.id, date_trunc('hour', now()), 1
+         FROM marks m JOIN users o ON o.id = m.owner_id
+        WHERE m.id = ANY($2::uuid[]) AND m.owner_id <> $1::uuid AND ${canViewMarkSql("$1")}
+       ON CONFLICT (mark_id, hour) DO UPDATE SET ${column} = mark_feed_hourly.${column} + 1`,
+      [viewerId, unique],
+    );
+  };
+  await Promise.all([count(impressions, "impressions"), count(opens, "opens")]);
+
+  // Housekeeping: now and then, remove counters older than 14 days.
+  if (Math.random() < 0.01) {
+    query("DELETE FROM mark_feed_hourly WHERE hour < now() - interval '14 days'").catch(() => undefined);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Routes: feeds and search                                             */
 /* ------------------------------------------------------------------ */
 
 feedRouter.get(
@@ -520,6 +696,44 @@ feedRouter.get(
   optionalAuth,
   validate(feedQuery, "query"),
   asyncHandler(async (req, res) => servePage(req, res, "trending")),
+);
+
+feedRouter.get(
+  "/search",
+  optionalAuth,
+  validate(searchQuery, "query"),
+  asyncHandler(async (req, res) => {
+    const viewerId = req.auth?.userId ?? null;
+    const qy = getQuery<z.infer<typeof searchQuery>>(req);
+    const cursor = decodeFeedCursor(qy.cursor);
+    const asOf = cursor?.a ?? Math.floor(Date.now() / 60_000) * 60_000;
+    const seed = "00000000";
+
+    const key = `${viewerId ?? "anon"}|search|${qy.q.toLowerCase()}|${qy.category ?? ""}|${qy.tag ?? ""}|${asOf}`;
+    let ranked = recall(key);
+    if (!ranked) {
+      const ids = await searchMarkIds(viewerId, qy.q, { asOf, ...(qy.category ? { category: qy.category } : {}), ...(qy.tag ? { tag: qy.tag } : {}) });
+      ranked = ids.slice(0, FEED_DEPTH).map((id) => ({ id, why: null }));
+      remember(key, ranked);
+    }
+    await respondWithPage(res, viewerId, ranked, cursor?.o ?? 0, qy.limit, seed, asOf);
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/* Routes: counters                                                     */
+/* ------------------------------------------------------------------ */
+
+feedRouter.post(
+  "/events",
+  requireAuth,
+  writeLimiter,
+  validate(eventsSchema),
+  asyncHandler(async (req, res) => {
+    const body = getBody<z.infer<typeof eventsSchema>>(req);
+    await recordFeedEvents(req.auth!.userId, body.impressions, body.opens);
+    res.status(202).json({ accepted: true });
+  }),
 );
 
 /* ------------------------------------------------------------------ */
@@ -591,7 +805,7 @@ feedRouter.post(
 );
 
 /* ------------------------------------------------------------------ */
-/* Routes: what the feed learned                                        */
+/* Routes: what the feed learned, and the picker                        */
 /* ------------------------------------------------------------------ */
 
 feedRouter.get(
@@ -599,11 +813,54 @@ feedRouter.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const interests = await loadInterests(req.auth!.userId);
+    const merged = mergeInterests(interests);
     const toList = (weights: Record<string, number>) =>
       Object.entries(weights)
         .sort((a, b) => b[1] - a[1])
         .map(([key, weight]) => ({ key, weight }));
-    res.json({ categories: toList(interests.categoryWeights), tags: toList(interests.tagWeights), resetAt: interests.resetAt });
+    const hasLearned = Object.keys(interests.learnedCategories).length > 0 || Object.keys(interests.learnedTags).length > 0;
+    const hasExplicit = interests.explicitCategories.length > 0 || interests.explicitTags.length > 0;
+    res.json({
+      categories: toList(merged.categoryWeights),
+      tags: toList(merged.tagWeights),
+      explicit: { categories: interests.explicitCategories, tags: interests.explicitTags },
+      pickerDone: interests.pickerDone,
+      needsPicker: !interests.pickerDone && !hasLearned && !hasExplicit,
+      resetAt: interests.resetAt,
+    });
+  }),
+);
+
+feedRouter.put(
+  "/interests/explicit",
+  requireAuth,
+  writeLimiter,
+  validate(explicitSchema),
+  asyncHandler(async (req, res) => {
+    const me = req.auth!.userId;
+    const body = getBody<z.infer<typeof explicitSchema>>(req);
+    await query(
+      `INSERT INTO user_interests (user_id, explicit_categories, explicit_tags, picker_done_at)
+       VALUES ($1, $2::text[], $3::text[], now())
+       ON CONFLICT (user_id) DO UPDATE SET explicit_categories = EXCLUDED.explicit_categories, explicit_tags = EXCLUDED.explicit_tags, picker_done_at = now()`,
+      [me, [...new Set(body.categories)], [...new Set(body.tags)]],
+    );
+    clearViewerCache(me);
+    res.json({ saved: true });
+  }),
+);
+
+feedRouter.post(
+  "/interests/skip",
+  requireAuth,
+  writeLimiter,
+  asyncHandler(async (req, res) => {
+    await query(
+      `INSERT INTO user_interests (user_id, picker_done_at) VALUES ($1, now())
+       ON CONFLICT (user_id) DO UPDATE SET picker_done_at = now()`,
+      [req.auth!.userId],
+    );
+    res.json({ skipped: true });
   }),
 );
 
@@ -661,7 +918,7 @@ feedRouter.get(
       signals: {
         photos: candidate.photos,
         totals: { likes: candidate.likes, comments: candidate.comments, reshares: candidate.reshares, saves: candidate.saves },
-        last48h: { likes: candidate.recentLikes, comments: candidate.recentComments, reshares: candidate.recentReshares, saves: candidate.recentSaves },
+        last48h: { likes: candidate.recentLikes, comments: candidate.recentComments, reshares: candidate.recentReshares, saves: candidate.recentSaves, impressions: candidate.impressions, opens: candidate.opens },
         openReports: candidate.openReports,
         ownerFollowers: candidate.ownerFollowers,
       },

@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/pages/explore.page.tsx
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE (E-Rank v2) - the Search tab now uses ranked search (best match first: text relevance, then quality, appeal, your interests and freshness).
  *
  * PURPOSE:
  *   The Explore page (/explore): everything for discovering new places, marks and people.
@@ -9,14 +9,15 @@
  * DETAILED EXPLANATION:
  *   FIVE TABS (the address can select one, e.g. /explore?tab=search&q=beach, which is what the top search bar does):
  *     TRENDING        marks that are getting attention right now, plus a "For you" list ranked for this member
- *     SEARCH          words from the title, description or place name, with optional category and tag filters; 12 results at a time with "Load more"
+ *     SEARCH          words from the title, description, tags or place name, with optional category and tag filters, RANKED BY RELEVANCE (an exact title first), 12 results at a time
+ *                     with "Load more". The place name of a mark whose owner hid its exact location is never searchable by others.
  *     NEARBY          public marks around the member within 1 to 25 km, closest first, shown as a list and on a map. Needs the member to press
  *                     "Use my location" (the GPS is read only then, and never stored)
  *     POPULAR PLACES  places that at least TWO different people have marked near the member (a single person's spot is never shown), with a map
  *     PEOPLE          find explorers by name or username, and a list of explorers worth following
  *   PRIVACY: marks whose owner chose "hide exact location" never appear in Nearby or on the maps here; in lists they show only an approximate area.
  *
- * CONNECTS TO: lib/endpoints.ts (marksApi, recommendationsApi, usersApi), components/MarkCard.tsx, MapView.tsx, ui.tsx, lib/hooks.ts.
+ * CONNECTS TO: lib/endpoints.ts (marksApi, recommendationsApi, usersApi), lib/feed-api.ts (ranked search), components/MarkCard.tsx, MapView.tsx, ui.tsx, lib/hooks.ts.
  *
  * AI NOTE: The server requires a signed-in user for these calls, so the page's access is "auth".
  */
@@ -27,6 +28,7 @@ import MarkCard from "../components/MarkCard";
 import { Avatar, EmptyState, LoadMore, Notice, PageHeader, Spinner, Tabs } from "../components/ui";
 import { describeError } from "../lib/api";
 import { marksApi, recommendationsApi, usersApi, type Category, type PublicMark } from "../lib/endpoints";
+import { feedApi } from "../lib/feed-api";
 import { CATEGORY_LABEL, categoryEmoji, formatDistance } from "../lib/format";
 import { getBrowserPosition, useAsync, type GeoPoint } from "../lib/hooks";
 import type { PageRoute } from "../lib/page-registry";
@@ -137,14 +139,15 @@ function SearchTab({ initialQ }: { initialQ: string }) {
     }
     setLoading(true);
     try {
-      const page = await marksApi.search({
+      const page = await feedApi.search({
         q: applied.q,
         limit: 12,
         ...(applied.category ? { category: applied.category } : {}),
         ...(applied.tag ? { tag: applied.tag } : {}),
         ...(cursor ? { cursor } : {}),
       });
-      setItems((previous) => (cursor ? [...previous, ...page.items] : page.items));
+      const marks = page.items.map((item) => item.mark);
+      setItems((previous) => (cursor ? [...previous, ...marks] : marks));
       setNext(page.nextCursor);
       setError(null);
     } catch (err) {

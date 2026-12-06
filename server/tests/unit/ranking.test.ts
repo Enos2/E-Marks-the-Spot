@@ -1,7 +1,8 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/tests/unit/ranking.test.ts
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE (E-Rank v2) - the made-up marks now carry impressions and opens; new tests cover the Bayesian appeal signal, the UCB-style exploration order and ranked search
+ *         (query words, text relevance, search scoring).
  *
  * PURPOSE:
  *   Unit tests (no database) that pin the intended behaviour of the content ranking engine (lib/ranking.ts).
@@ -10,13 +11,15 @@
  *   Each test builds small made-up marks and checks a rule of E-Rank:
  *     - FRESHNESS: newer beats older; evergreen categories keep value; events fade fast.
  *     - ENGAGEMENT: more is better but with diminishing returns; a small creator is not buried by a large one.
+ *     - APPEAL: a mark nobody has seen is neutral (not punished); one shown a lot and ignored sinks; one people respond to rises.
  *     - AFFINITY: people the viewer follows and categories they like rank higher; "show less" lowers.
  *     - PRIVACY: a hidden-location mark never earns a proximity score, even exactly at the viewer's position.
  *     - SAFETY: hidden marks, own marks and marks with 2+ open reports are excluded; one open report lowers the score.
  *     - QUALITY: effort is rewarded, low-effort posts are penalised.
  *     - DIVERSITY: one author cannot take the whole top of the feed.
- *     - EXPLORATION: reserved slots hold new creators, deterministic for one seed and different for another.
+ *     - EXPLORATION: reserved slots hold new creators, deterministic for one seed and different for another; marks seen less come first.
  *     - TRENDING: recent velocity beats old totals.
+ *     - SEARCH: words are cleaned; an exact title beats a partial title, a place name and a description; a relevant mark beats a merely popular one; own marks are allowed.
  *   If one fails, the behaviour of the feed changed: decide on purpose, then update RANKING.md and the test together.
  *
  * CONNECTS TO: src/lib/ranking.ts.
@@ -25,14 +28,19 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
 import {
+  appealScore,
   assembleFeed,
   diversify,
   engagementScore,
+  explorationValue,
   freshness,
   proximityScore,
   qualityScore,
   rankCandidates,
   scoreCandidate,
+  scoreSearchResult,
+  textRelevance,
+  tokenizeQuery,
   unitHash,
   type Candidate,
   type RankOptions,
@@ -66,6 +74,8 @@ function cand(overrides: Partial<Candidate> = {}): Candidate {
     recentComments: 0,
     recentReshares: 0,
     recentSaves: 0,
+    impressions: 0,
+    opens: 0,
     openReports: 0,
     ownerFollowers: 10,
     ownerVerified: true,
@@ -122,6 +132,30 @@ describe("engagement", () => {
 
   it("does not let a large account win on the same numbers", () => {
     assert.ok(engagementScore(cand({ likes: 30, ownerFollowers: 5 })) >= engagementScore(cand({ likes: 30, ownerFollowers: 50_000 })));
+  });
+});
+
+describe("appeal (learned from impressions and opens)", () => {
+  it("is a neutral prior for a mark nobody has seen yet", () => {
+    const neutral = appealScore(cand());
+    assert.ok(neutral > 0.15 && neutral < 0.3, `prior was ${neutral}`);
+    assert.equal(appealScore(cand({ impressions: 0, opens: 5 })), neutral, "opens without impressions are ignored");
+  });
+
+  it("sinks for a mark shown a lot and ignored, and rises for one people respond to", () => {
+    const neutral = appealScore(cand());
+    const ignored = appealScore(cand({ impressions: 400, opens: 4, recentLikes: 1 }));
+    const loved = appealScore(cand({ impressions: 100, opens: 40, recentLikes: 25, recentComments: 3 }));
+    assert.ok(ignored < neutral, "ignored mark should fall below the prior");
+    assert.ok(loved > neutral, "loved mark should rise above the prior");
+    assert.ok(loved <= 1 && ignored >= 0);
+  });
+
+  it("does not punish a brand-new mark compared with a mark that was ignored", () => {
+    const v = viewer();
+    const fresh = cand({ impressions: 0 });
+    const ignored = cand({ impressions: 500, opens: 3 });
+    assert.ok(scoreOf(fresh, v) > scoreOf(ignored, v));
   });
 });
 
@@ -242,6 +276,18 @@ describe("exploration slots", () => {
     assert.ok(following.every((s) => !s.exploreOnly));
   });
 
+  it("prefers marks that were shown less (optimistic value), all else equal", () => {
+    const seen = explorationValue({ id: "same", impressions: 200, opens: 2 }, "abcd1234");
+    const unseen = explorationValue({ id: "same", impressions: 0, opens: 0 }, "abcd1234");
+    assert.ok(unseen > seen);
+  });
+
+  it("gives a mark that opens well a higher value than one shown equally often that does not", () => {
+    const good = explorationValue({ id: "same", impressions: 40, opens: 20 }, "abcd1234");
+    const poor = explorationValue({ id: "same", impressions: 40, opens: 0 }, "abcd1234");
+    assert.ok(good > poor);
+  });
+
   it("produces the same unit hash for the same text and different ones for different text", () => {
     assert.equal(unitHash("x"), unitHash("x"));
     assert.notEqual(unitHash("x"), unitHash("y"));
@@ -263,6 +309,55 @@ describe("trending", () => {
     const v = viewer({ userId: null });
     assert.ok(scoreCandidate(cand({ likes: 5, recentLikes: 5 }), v, TREND));
     assert.equal(scoreCandidate(cand({ openReports: 2 }), v, TREND), null);
+  });
+});
+
+describe("ranked search", () => {
+  const plainFields = { placeName: null, description: null, tags: [] as string[] };
+
+  it("cleans the typed words", () => {
+    assert.deepEqual(tokenizeQuery("  Lake,  Naivasha!! "), ["lake", "naivasha"]);
+    assert.deepEqual(tokenizeQuery("a b"), []);
+    assert.deepEqual(tokenizeQuery("Lake lake LAKE"), ["lake"]);
+    assert.deepEqual(tokenizeQuery("7 wonders"), ["7", "wonders"]);
+    assert.equal(tokenizeQuery("one two three four five six seven eight").length, 6);
+  });
+
+  it("orders matches: exact title, then phrase in title, then a partial title, then place name, then description only", () => {
+    const terms = ["lake", "naivasha"];
+    const exact = textRelevance(terms, { ...plainFields, title: "Lake Naivasha" });
+    const phrase = textRelevance(terms, { ...plainFields, title: "A day at Lake Naivasha" });
+    const partial = textRelevance(terms, { ...plainFields, title: "Lake walk" });
+    const place = textRelevance(terms, { ...plainFields, title: "A quiet morning", placeName: "Lake Naivasha" });
+    const description = textRelevance(terms, { ...plainFields, title: "A quiet morning", description: "We drove to Lake Naivasha early" });
+    assert.ok(exact > phrase && phrase > partial, "exact > phrase > partial");
+    assert.ok(partial > place || place > description, "place beats description");
+    assert.ok(place > description);
+    assert.ok(description > 0);
+    assert.equal(textRelevance(terms, { ...plainFields, title: "Mount Kenya" }), 0);
+  });
+
+  it("does not use a place name that the caller withheld", () => {
+    const withPlace = textRelevance(["qwertyland"], { title: "A quiet morning", placeName: "Qwertyland Cove", description: null, tags: [] });
+    const withheld = textRelevance(["qwertyland"], { title: "A quiet morning", placeName: null, description: null, tags: [] });
+    assert.ok(withPlace > 0);
+    assert.equal(withheld, 0);
+  });
+
+  it("ranks a relevant mark above a merely popular one", () => {
+    const v = viewer();
+    const relevant = cand({ likes: 0 });
+    const popular = cand({ likes: 200, comments: 40, ownerFollowers: 5 });
+    const a = scoreSearchResult(relevant, 1, v, NOW)!;
+    const b = scoreSearchResult(popular, 0.21, v, NOW)!;
+    assert.ok(a > b);
+  });
+
+  it("allows the viewer's own marks, and refuses heavily reported ones", () => {
+    const own = viewer();
+    assert.ok(scoreSearchResult(cand({ ownerId: own.userId! }), 0.8, own, NOW) !== null);
+    assert.equal(scoreSearchResult(cand({ openReports: 2 }), 0.8, own, NOW), null);
+    assert.ok(scoreSearchResult(cand({ openReports: 1 }), 0.8, own, NOW)! < scoreSearchResult(cand({ openReports: 0 }), 0.8, own, NOW)!);
   });
 });
 

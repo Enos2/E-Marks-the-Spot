@@ -1,22 +1,25 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/pages/feed-preferences.page.tsx
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE (E-Rank v2) - adds the "Your picks" card (the interest picker) and keeps the learned part and the "show less" choices.
  *
  * PURPOSE:
  *   The "My feed" page (/settings/feed): see and control how the feed is personalised.
  *
  * DETAILED EXPLANATION:
- *   - HOW IT WORKS: a short plain explanation of what influences the feed (people you follow, what you like, save and comment on, what is new and popular, and what is near you when you
- *     share your location) and what never does (nobody pays to be shown, your location is never stored).
- *   - WHAT THE FEED LEARNED: the categories and tags it thinks you like, as small bars. "Forget what the feed learned" erases them and makes the feed ignore everything you did before now.
+ *   - HOW IT WORKS: a short plain explanation of what influences the feed (people you follow, what you like, save and comment on, what is new and popular, what other people respond to,
+ *     and what is near you when you share your location) and what never does (nobody pays to be shown, your location is never stored, and nobody can see what you looked at).
+ *   - YOUR PICKS: the categories and topics you chose in "What do you enjoy?", editable at any time.
+ *   - WHAT THE FEED LEARNED: the categories and tags it thinks you like, as small bars. "Forget what the feed learned" erases the LEARNED part and makes the feed ignore everything you did
+ *     before now (your picks stay).
  *   - YOUR "SHOW LESS" CHOICES: every mark you hid, author you asked to see less of, and category or tag you muted, each with a Remove button.
  *   Only the member can see this page's data.
  *
- * CONNECTS TO: lib/feed-api.ts, lib/format.ts, components/ui.tsx.
+ * CONNECTS TO: lib/feed-api.ts, components/InterestPicker.tsx, lib/format.ts, components/ui.tsx.
  */
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import InterestPicker from "../components/InterestPicker";
 import { Notice, PageHeader, Spinner } from "../components/ui";
 import { describeError } from "../lib/api";
 import { feedApi, type FeedbackItem } from "../lib/feed-api";
@@ -42,7 +45,7 @@ export default function FeedPreferencesPage() {
   const [busy, setBusy] = useState(false);
 
   async function forget() {
-    if (!window.confirm("Forget what the feed learned about you? The feed will ignore everything you did before now.")) return;
+    if (!window.confirm("Forget what the feed learned about you? The feed will ignore everything you did before now. Your picks stay.")) return;
     setBusy(true);
     setError(null);
     try {
@@ -83,17 +86,20 @@ export default function FeedPreferencesPage() {
       <div className="card settings-card">
         <h2>How your feed is chosen</h2>
         <p className="muted" style={{ margin: 0 }}>
-          Your Home feed mixes: marks from people you follow, marks similar to what you like, save and comment on, what is new and popular right now, and, if you share your location, places near you.
-          New explorers get reserved spots so everyone has a chance. Nobody can pay to be shown, marks with a hidden location never use their real position, and your location is never stored.
+          Your Home feed mixes: marks from people you follow, marks similar to what you like, save and comment on, what is new and popular right now, what other people respond to when it is
+          shown to them, and, if you share your location, places near you. New explorers get reserved spots so everyone has a chance. Nobody can pay to be shown, marks with a hidden location
+          never use their real position, your location is never stored, and what other people looked at is never recorded against their name.
         </p>
       </div>
+
+      <InterestPicker mode="settings" onSaved={() => interests.reload()} />
 
       <div className="card settings-card">
         <h2>What the feed learned about you</h2>
         {interests.loading && !interests.data ? <Spinner label="Loading..." /> : null}
         {interests.error ? <Notice kind="error">{interests.error}</Notice> : null}
         {interests.data && interests.data.categories.length === 0 && interests.data.tags.length === 0 ? (
-          <p className="muted" style={{ margin: 0 }}>Nothing yet. Like, comment on or save a few marks and the feed will learn what you enjoy.</p>
+          <p className="muted" style={{ margin: 0 }}>Nothing yet. Pick what you enjoy above, or like, comment on or save a few marks, and the feed will learn what you enjoy.</p>
         ) : null}
         {interests.data?.categories.map((c) => (
           <div className="row" style={{ flexWrap: "nowrap" }} key={c.key}>

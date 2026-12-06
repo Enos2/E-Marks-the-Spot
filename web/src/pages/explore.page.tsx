@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/pages/explore.page.tsx
- * STATUS: UPDATED FILE (E-Rank v2) - the Search tab now uses ranked search (best match first: text relevance, then quality, appeal, your interests and freshness).
+ * STATUS: UPDATED FILE - the Search tab uses the new SearchBox (suggestions as you type, "did you mean ...?"); picking a suggestion searches at once.
  *
  * PURPOSE:
  *   The Explore page (/explore): everything for discovering new places, marks and people.
@@ -10,14 +10,15 @@
  *   FIVE TABS (the address can select one, e.g. /explore?tab=search&q=beach, which is what the top search bar does):
  *     TRENDING        marks that are getting attention right now, plus a "For you" list ranked for this member
  *     SEARCH          words from the title, description, tags or place name, with optional category and tag filters, RANKED BY RELEVANCE (an exact title first), 12 results at a time
- *                     with "Load more". The place name of a mark whose owner hid its exact location is never searchable by others.
+ *                     with "Load more". While typing, tags, places and titles are suggested; when nothing matches, "Did you mean ...?" may appear. The place name of a mark whose owner hid
+ *                     its exact location is never searchable or suggested to others.
  *     NEARBY          public marks around the member within 1 to 25 km, closest first, shown as a list and on a map. Needs the member to press
  *                     "Use my location" (the GPS is read only then, and never stored)
  *     POPULAR PLACES  places that at least TWO different people have marked near the member (a single person's spot is never shown), with a map
  *     PEOPLE          find explorers by name or username, and a list of explorers worth following
  *   PRIVACY: marks whose owner chose "hide exact location" never appear in Nearby or on the maps here; in lists they show only an approximate area.
  *
- * CONNECTS TO: lib/endpoints.ts (marksApi, recommendationsApi, usersApi), lib/feed-api.ts (ranked search), components/MarkCard.tsx, MapView.tsx, ui.tsx, lib/hooks.ts.
+ * CONNECTS TO: lib/endpoints.ts (marksApi, recommendationsApi, usersApi), lib/feed-api.ts (ranked search), components/SearchBox.tsx, MarkCard.tsx, MapView.tsx, ui.tsx, lib/hooks.ts.
  *
  * AI NOTE: The server requires a signed-in user for these calls, so the page's access is "auth".
  */
@@ -25,6 +26,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import MapView, { type MapPinData } from "../components/MapView";
 import MarkCard from "../components/MarkCard";
+import SearchBox from "../components/SearchBox";
 import { Avatar, EmptyState, LoadMore, Notice, PageHeader, Spinner, Tabs } from "../components/ui";
 import { describeError } from "../lib/api";
 import { marksApi, recommendationsApi, usersApi, type Category, type PublicMark } from "../lib/endpoints";
@@ -170,9 +172,14 @@ function SearchTab({ initialQ }: { initialQ: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQ]);
 
+  function searchFor(text: string) {
+    setInput(text);
+    setApplied({ q: text.trim(), category, tag: tag.trim().toLowerCase().replace(/^#/, "") });
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setApplied({ q: input.trim(), category, tag: tag.trim().toLowerCase().replace(/^#/, "") });
+    searchFor(input);
   }
 
   return (
@@ -180,7 +187,7 @@ function SearchTab({ initialQ }: { initialQ: string }) {
       <form className="filters" onSubmit={submit}>
         <div className="field grow">
           <label htmlFor="explore-q">Search words</label>
-          <input id="explore-q" type="search" value={input} onChange={(e) => setInput(e.target.value)} placeholder="Beach, waterfall, nyama choma..." />
+          <SearchBox id="explore-q" value={input} onChange={setInput} onPick={searchFor} placeholder="Beach, waterfall, nyama choma..." />
         </div>
         <CategorySelect id="explore-category" value={category} onChange={setCategory} />
         <div className="field">

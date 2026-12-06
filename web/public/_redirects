@@ -1,0 +1,11 @@
+# PROJECT: E Marks the Spot
+# FILE: web/public/_redirects
+# STATUS: NEW FILE
+# PURPOSE: Makes every page address of the website (for example /marks/123 or /u/amina) open the app instead of "page not found" when someone refreshes the page or follows a shared link.
+# DETAILED EXPLANATION: The website is a single-page app: only index.html really exists. Static hosts such as Cloudflare Pages and Netlify read this file (it is copied from public/ into the build)
+# and answer every address with index.html. Other hosts ignore it; on them configure "rewrite all paths to /index.html". Real files (the JavaScript, CSS and images) are still served first.
+
+/*    /index.html   200
+
+# File: web/public/_redirects
+# End of file

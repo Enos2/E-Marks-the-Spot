@@ -1,0 +1,22 @@
+# PROJECT: E Marks the Spot
+# FILE: server/.dockerignore
+# STATUS: NEW FILE
+# PURPOSE: Keeps secrets and build leftovers out of the container image. Most important: the .env file with real keys must NEVER be copied into an image.
+# DETAILED EXPLANATION: Docker skips every path listed here when building from the server folder (node_modules and dist are rebuilt inside the image; tests, docs and scripts are not needed to run).
+
+node_modules
+dist
+.env
+.env.*
+!.env.example
+npm-debug.log
+tests
+scripts
+docs
+.git
+.gitignore
+Dockerfile
+.dockerignore
+
+# File: server/.dockerignore
+# End of file

@@ -1,0 +1,115 @@
+# PROJECT: E Marks the Spot
+# FILE: .github/workflows/ci.yml
+# STATUS: NEW FILE
+#
+# PURPOSE:
+#   Automatic checks on GitHub for every push to main and every pull request, so a broken change is caught before it reaches members.
+#
+# DETAILED EXPLANATION:
+#   Three jobs run in parallel:
+#     server           installs, type-checks and runs the UNIT tests (security, ranking, privacy of how a mark is shown). No database needed.
+#     server-database  starts a real PostGIS database next to the job, applies ALL migrations, then runs the DATABASE tests (who may see what, feed and search privacy, insights, over real HTTP).
+#     web              installs, type-checks and builds the website.
+#   The values under "env" are DUMMY, test-only values: they are not secrets and never touch real data. If the server's configuration complains about another missing variable,
+#   add it here (look at server/.env.example). If it refuses the non-SSL database address, adjust DATABASE_URL below (the test database runs inside the job and has no SSL).
+#   The jobs use "npm ci", which needs package-lock.json files in server/ and web/ (commit them).
+#   A red cross on a commit means: read the job log, fix, push again. Do not merge a red change.
+#
+# AI NOTE: Never put real secrets in this file. Keep the privacy tests in the pipeline.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Server (typecheck and unit tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    env:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      JWT_ACCESS_SECRET: ci-only-secret-ci-only-secret-ci-only-1234567890
+      FIELD_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      CORS_ORIGINS: http://localhost:5173
+      APP_BASE_URL: http://localhost:5173
+      EMAIL_PROVIDER: console
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx tsx tests/run-all.ts
+
+  server-database:
+    name: Server (database privacy tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      JWT_ACCESS_SECRET: ci-only-secret-ci-only-secret-ci-only-1234567890
+      FIELD_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      CORS_ORIGINS: http://localhost:5173
+      APP_BASE_URL: http://localhost:5173
+      EMAIL_PROVIDER: console
+      TEST_DB: "yes"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npm run migrate
+      - run: npx tsx tests/run-all.ts
+
+  web:
+    name: Web (typecheck and build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    env:
+      VITE_API_URL: http://localhost:4000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+
+# File: .github/workflows/ci.yml
+# End of file

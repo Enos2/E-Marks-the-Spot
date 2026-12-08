@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/src/app.ts
- * STATUS: UPDATED FILE - mounts creator Insights (/api/v1/insights) and search suggestions (/api/v1/suggest): 16 route groups in total.
+ * STATUS: UPDATED FILE - mounts the weekly email summary routes (/api/v1/digest) and the admin job tools (/api/v1/admin/jobs, before the general admin router): 17 route groups in total.
  *
  * PURPOSE:
  *   Builds the Express application for E Marks the Spot: security layer, body parsing, request logging, health check, all module routes,
@@ -26,10 +26,12 @@
  *     /feed             E-Rank content ranking: home, following, trending, ranked search, impression counters, "show less" choices, learned interests and picks
  *     /insights         creator insights: how the member's own marks perform (counts only)
  *     /suggest          search typeahead and "did you mean"
+ *     /digest           the opt-in weekly email summary (settings, sample, one-click unsubscribe)
  *     /hunts            treasure hunts, checkpoints, play, leaderboard, chat
  *     /help             the "I am lost" alert system
  *     /ai               AI assistant features
  *     /recommendations  for-you, trending, places, people, hunts
+ *     /admin/jobs       background jobs: status, history, "Run now" (system.manage); mounted BEFORE /admin
  *     /admin            ranked admin tools (every route needs an admin role and a permission)
  *     /meta             public announcement banner and feature flags
  *   GET /health and GET /api/v1 are public and reveal nothing sensitive.
@@ -38,6 +40,7 @@
  *
  * AI NOTE: Keep applySecurity() first and errorHandler last. New modules are mounted ONLY in the ROUTE MOUNTS block. The 1 MB limit is
  *          deliberately limited to /api/v1/marks; do not raise the global limit. Uploads of files never go through this server (Cloudinary).
+ *          /admin/jobs must stay before /admin so the more specific path matches first.
  */
 import express, { type Application, type RequestHandler } from "express";
 import cookieParser from "cookie-parser";
@@ -51,9 +54,11 @@ import {
   notFoundHandler,
 } from "./middleware/security-middleware";
 import { adminRouter, publicMetaRouter } from "./modules/admin/admin";
+import { adminJobsRouter } from "./modules/admin/admin-jobs";
 import { aiRouter } from "./modules/ai/ai";
 import { authRouter } from "./modules/auth/auth";
 import { collectionsRouter } from "./modules/collections/collections";
+import { digestRouter } from "./modules/digest/digest";
 import { feedRouter } from "./modules/feed/feed";
 import { helpRouter } from "./modules/help/help";
 import { huntsRouter } from "./modules/hunts/hunts";
@@ -70,7 +75,8 @@ const requestLogger: RequestHandler = (req, res, next) => {
   const started = process.hrtime.bigint();
   res.on("finish", () => {
     const ms = Number(process.hrtime.bigint() - started) / 1e6;
-    // req.path excludes the query string on purpose: query strings can carry sensitive values (the feed receives a rough location there, search receives typed words).
+    // req.path excludes the query string on purpose: query strings can carry sensitive values (the feed receives a rough location there, search receives typed words,
+    // the unsubscribe page never puts its token in an API query string).
     logger.info(
       { requestId: req.requestId, method: req.method, path: req.path, status: res.statusCode, ms: Math.round(ms), userId: req.auth?.userId },
       "request",
@@ -116,10 +122,12 @@ export function createApp(): Application {
   app.use("/api/v1/feed", feedRouter);
   app.use("/api/v1/insights", insightsRouter);
   app.use("/api/v1/suggest", suggestRouter);
+  app.use("/api/v1/digest", digestRouter);
   app.use("/api/v1/hunts", huntsRouter);
   app.use("/api/v1/help", helpRouter);
   app.use("/api/v1/ai", aiRouter);
   app.use("/api/v1/recommendations", recommendationsRouter);
+  app.use("/api/v1/admin/jobs", adminJobsRouter); // must stay before /api/v1/admin
   app.use("/api/v1/admin", adminRouter);
   app.use("/api/v1/meta", publicMetaRouter);
 

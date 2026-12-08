@@ -1,22 +1,23 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/components/admin/AdminSettings.tsx
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE - adds the "Background jobs" panel (status, history and "Run now") for roles with the system.manage permission.
  *
  * PURPOSE:
- *   The admin "Settings" section: the few switches the team controls without touching the server, the cleanup job, and a clear picture of roles and admins.
+ *   The admin "Settings" section: the few switches the team controls without touching the server, the cleanup job, the background jobs, and a clear picture of roles and admins.
  *
  * DETAILED EXPLANATION:
- *   FOUR PANELS (each checks its own permission and says so when the admin's role does not allow it)
+ *   PANELS (each checks its own permission and says so when the admin's role does not allow it)
  *     AI ASSISTANT (ai.configure)   switch the AI helpers on or off for everyone, and set how many requests each member may make per day. Shows whether the server has an AI key and which
  *                                   model it uses. The change applies within seconds.
  *     ANNOUNCEMENT (settings.manage) a banner shown at the top of the website and app: on/off, the message (up to 300 characters) and its level (info, warning, critical).
  *     MAINTENANCE (system.manage)    "Run cleanup now" runs the housekeeping job that also runs by itself every hour (expired sessions and tokens, old notifications, unused uploads, trashed
  *                                   marks and hunts and deleted accounts after 30 days, hunts past their end time, stale help alerts). It reports how many items each step handled (-1 = that step failed).
+ *     BACKGROUND JOBS (system.manage) the scheduled jobs (feed counter roll-up, cleanup of old counters, weekly email summary): last run, next run, errors, history and "Run now".
  *     ROLES AND ADMINS (any admin)   the roles with their rank and permissions, and the admin accounts with their role, last sign-in and whether two-factor login is on.
  *   Every change is written to the audit log.
  *
- * CONNECTS TO: lib/endpoints.ts (adminApi settings / aiSettings / setAiSettings / setAnnouncement / runMaintenance / roles / admins), components/admin/AdminContext.tsx.
+ * CONNECTS TO: lib/endpoints.ts (adminApi settings / aiSettings / setAiSettings / setAnnouncement / runMaintenance / roles / admins), components/admin/AdminContext.tsx, components/admin/JobsPanel.tsx.
  */
 import { useState, type FormEvent } from "react";
 import { describeError } from "../../lib/api";
@@ -25,6 +26,7 @@ import { timeAgo } from "../../lib/format";
 import { useAsync } from "../../lib/hooks";
 import { Notice, Spinner } from "../ui";
 import { useAdmin } from "./AdminContext";
+import JobsPanel from "./JobsPanel";
 import "../../styles/admin.css";
 
 function AiPanel() {
@@ -256,6 +258,7 @@ export default function AdminSettings() {
       {admin.can("ai.configure") ? <AiPanel /> : <Notice kind="info">AI settings need the ai.configure permission.</Notice>}
       {admin.can("settings.manage") ? <AnnouncementPanel /> : <Notice kind="info">The announcement banner needs the settings.manage permission.</Notice>}
       {admin.can("system.manage") ? <MaintenancePanel /> : <Notice kind="info">Maintenance needs the system.manage permission.</Notice>}
+      {admin.can("system.manage") ? <JobsPanel /> : <Notice kind="info">Background jobs need the system.manage permission.</Notice>}
       <RolesPanel />
     </div>
   );

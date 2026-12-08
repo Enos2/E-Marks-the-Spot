@@ -1,7 +1,8 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/src/modules/insights/insights.ts
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE - views and opens now come from the hourly counters for the most recent 13 days AND from the permanent daily totals (mark_feed_daily, filled by the feed-rollup job)
+ *         for older days, so a 30-day period (and its comparison) is complete. The "only 14 days" limit is gone.
  *
  * PURPOSE:
  *   Creator Insights: a private summary of how a member's OWN marks perform, so they can see what works. Mounted at /api/v1/insights.
@@ -11,17 +12,19 @@
  *     GET /overview?days=7|14|30     totals, a day-by-day series, the previous period for comparison, the top 5 marks, which categories do best, and an hour-of-day activity profile.
  *     GET /marks/:markId?days=...    the same for ONE mark of the caller (404 for anyone else's mark), plus friendly tips for getting it seen.
  *   WHAT IS COUNTED
- *     views / opens   how often the mark was SHOWN in a feed and OPENED from a feed (the anonymous hourly counters, mark_feed_hourly). Direct visits to the mark page and shares are not
- *                     counted. These counters are kept for 14 days only, so "previous period" for views and opens exists only for the 7-day view.
+ *     views / opens   how often the mark was SHOWN in a feed and OPENED from a feed (anonymous counters). Direct visits to the mark page and shares are not counted. The last 13 days are read
+ *                     from the hourly counters (mark_feed_hourly); older days from the daily totals (mark_feed_daily), which the hourly "feed-rollup" job fills from complete days. The two
+ *                     ranges never overlap. If the job was not running, older days show zero.
  *     likes, comments, reshares   by OTHER people only (the member's own likes and comments are ignored). Comments exclude deleted ones.
  *     saves           how many times other people put the mark in one of their collections (the NUMBER only: nobody learns who, and private collections are counted the same way).
  *     newFollowers    people who started following the member in the period (accepted follows only).
  *   PRIVACY: only totals and counts are returned. No names, no lists of who liked, saved or viewed. Marks in the trash are ignored. Days are in the Africa/Nairobi time zone (INSIGHTS_TZ).
  *   TIPS: generic good-practice advice (add a photo, write a story, add tags, private marks are not in feeds...). They never reveal ranking weights.
  *
- * CONNECTS TO: db tables marks, mark_feed_hourly (migration 008), mark_likes, mark_comments, mark_reshares, collection_marks, collections, follows.
+ * CONNECTS TO: db tables marks, mark_feed_hourly (migration 008), mark_feed_daily (migration 009), mark_likes, mark_comments, mark_reshares, collection_marks, collections, follows.
  *
- * AI NOTE: Every query is scoped by m.owner_id = the caller. Never return per-person data from this module. Keep the "own actions are ignored" conditions.
+ * AI NOTE: Every query is scoped by m.owner_id = the caller. Never return per-person data from this module. Keep the "own actions are ignored" conditions. The hourly and daily ranges must
+ *          stay mutually exclusive (hourly from the cutoff on, daily before it) or views would be counted twice.
  */
 import { Router, type Request } from "express";
 import { z } from "zod";
@@ -31,7 +34,13 @@ import { HttpError, asyncHandler, requireAuth, validate } from "../../middleware
 export const insightsRouter = Router();
 
 export const INSIGHTS_TZ = "Africa/Nairobi";
-const FEED_COUNTER_DAYS = 14;
+/** How many days of history the daily totals keep (the cleanup job deletes older ones). */
+const HISTORY_DAYS = 400;
+
+/** Local midnight (Nairobi) 13 days ago: hourly counters are read from here on. Needs $4 = the time zone. */
+const HOURLY_FROM = "((date_trunc('day', now() AT TIME ZONE $4::text) - interval '13 days') AT TIME ZONE $4::text)";
+/** The date of that same day: daily totals are read for days BEFORE it. Needs $4 = the time zone. */
+const DAILY_UNTIL = "(date_trunc('day', now() AT TIME ZONE $4::text) - interval '13 days')::date";
 
 const getQuery = <T>(req: Request): T => req.query as unknown as T;
 const getParams = <T>(req: Request): T => req.params as unknown as T;
@@ -116,10 +125,18 @@ async function dailyPoints(ownerId: string, period: Period, markId?: string): Pr
 
   const [feed, likes, comments, reshares, saves, followers] = await Promise.all([
     query<{ day: string; views: number; opens: number }>(
-      `SELECT ${dayOf("h.hour")} AS day, sum(h.impressions)::int AS views, sum(h.opens)::int AS opens
-         FROM mark_feed_hourly h JOIN marks m ON m.id = h.mark_id
-        WHERE m.owner_id = $1::uuid AND m.deleted_at IS NULL ${markFilter}
-          AND h.hour >= $2::timestamptz AND h.hour < $3::timestamptz GROUP BY 1`,
+      `SELECT f.day, sum(f.views)::int AS views, sum(f.opens)::int AS opens FROM (
+         SELECT ${dayOf("h.hour")} AS day, h.impressions AS views, h.opens AS opens
+           FROM mark_feed_hourly h JOIN marks m ON m.id = h.mark_id
+          WHERE m.owner_id = $1::uuid AND m.deleted_at IS NULL ${markFilter}
+            AND h.hour >= $2::timestamptz AND h.hour < $3::timestamptz AND h.hour >= ${HOURLY_FROM}
+         UNION ALL
+         SELECT to_char(d.day, 'YYYY-MM-DD') AS day, d.impressions AS views, d.opens AS opens
+           FROM mark_feed_daily d JOIN marks m ON m.id = d.mark_id
+          WHERE m.owner_id = $1::uuid AND m.deleted_at IS NULL ${markFilter}
+            AND d.day >= ($2::timestamptz AT TIME ZONE $4::text)::date AND d.day < ($3::timestamptz AT TIME ZONE $4::text)::date
+            AND d.day < ${DAILY_UNTIL} AND d.day >= (now() AT TIME ZONE $4::text)::date - ${HISTORY_DAYS}
+       ) f GROUP BY f.day`,
       params,
     ),
     counts(
@@ -182,10 +199,19 @@ async function perMarkTotals(ownerId: string, period: Period): Promise<Map<strin
   const params = [ownerId, period.since.toISOString(), period.until.toISOString()];
   const [feed, likes, comments, reshares, saves] = await Promise.all([
     query<{ mark_id: string; views: number; opens: number }>(
-      `SELECT h.mark_id, sum(h.impressions)::int AS views, sum(h.opens)::int AS opens
-         FROM mark_feed_hourly h JOIN marks m ON m.id = h.mark_id
-        WHERE m.owner_id = $1::uuid AND m.deleted_at IS NULL AND h.hour >= $2::timestamptz AND h.hour < $3::timestamptz GROUP BY h.mark_id`,
-      params,
+      `SELECT f.mark_id, sum(f.views)::int AS views, sum(f.opens)::int AS opens FROM (
+         SELECT h.mark_id, h.impressions AS views, h.opens AS opens
+           FROM mark_feed_hourly h JOIN marks m ON m.id = h.mark_id
+          WHERE m.owner_id = $1::uuid AND m.deleted_at IS NULL
+            AND h.hour >= $2::timestamptz AND h.hour < $3::timestamptz AND h.hour >= ${HOURLY_FROM}
+         UNION ALL
+         SELECT d.mark_id, d.impressions AS views, d.opens AS opens
+           FROM mark_feed_daily d JOIN marks m ON m.id = d.mark_id
+          WHERE m.owner_id = $1::uuid AND m.deleted_at IS NULL
+            AND d.day >= ($2::timestamptz AT TIME ZONE $4::text)::date AND d.day < ($3::timestamptz AT TIME ZONE $4::text)::date
+            AND d.day < ${DAILY_UNTIL} AND d.day >= (now() AT TIME ZONE $4::text)::date - ${HISTORY_DAYS}
+       ) f GROUP BY f.mark_id`,
+      [...params, INSIGHTS_TZ],
     ),
     query<{ mark_id: string; n: number }>(
       `SELECT l.mark_id, count(*)::int AS n FROM mark_likes l JOIN marks m ON m.id = l.mark_id
@@ -255,7 +281,7 @@ async function hourlyActivity(ownerId: string): Promise<number[]> {
 }
 
 /* ------------------------------------------------------------------ */
-/* Builders (exported for the tests)                                    */
+/* Builders (exported for the tests and the weekly email)               */
 /* ------------------------------------------------------------------ */
 
 export interface TopMark {
@@ -278,13 +304,7 @@ export async function buildOverview(ownerId: string, days: number) {
   ]);
 
   const totals = sumPoints(series);
-  const earlierTotals = sumPoints(earlierSeries);
-  const feedCountersCoverEarlier = days * 2 <= FEED_COUNTER_DAYS;
-  const previous: Record<MetricKey, number | null> = {
-    ...earlierTotals,
-    views: feedCountersCoverEarlier ? earlierTotals.views : null,
-    opens: feedCountersCoverEarlier ? earlierTotals.opens : null,
-  };
+  const previous: Record<MetricKey, number | null> = { ...sumPoints(earlierSeries) };
 
   const ids = [...perMark.keys()];
   const info = new Map<string, { title: string; category: string; visibility: string }>();
@@ -321,7 +341,7 @@ export async function buildOverview(ownerId: string, days: number) {
   }
   const categories = [...byCategory.entries()].map(([category, value]) => ({ category, ...value })).sort((a, b) => b.points - a.points);
 
-  return { days, timezone: INSIGHTS_TZ, feedCounterDays: FEED_COUNTER_DAYS, series, totals, previous, topMarks, categories, hourly };
+  return { days, timezone: INSIGHTS_TZ, feedCounterDays: HISTORY_DAYS, series, totals, previous, topMarks, categories, hourly };
 }
 
 interface OwnMark {

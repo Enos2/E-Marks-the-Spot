@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/pages/notification-settings.page.tsx
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE - adds a link card to the new "Email summary" page (/settings/email).
  *
  * PURPOSE:
  *   The Notification settings page (/settings/notifications): choose which notifications you receive.
@@ -12,9 +12,10 @@
  *   Changes are saved with the "Save" button and apply at once to everything that happens afterwards.
  *   SAFETY NOTICES CANNOT BE SWITCHED OFF: help alerts (someone near you or one of your contacts needs help), responses to your own "I am lost" alerts, and messages from the moderators
  *   are always delivered. The page says so.
+ *   A second card links to the weekly EMAIL summary settings (off by default).
  *   The page is reached from the Activity page ("Notification settings").
  *
- * CONNECTS TO: lib/preferences-api.ts, components/ui.tsx; server/src/modules/preferences and lib/notify.ts.
+ * CONNECTS TO: lib/preferences-api.ts, components/ui.tsx; server/src/modules/preferences and lib/notify.ts; pages/email-settings.page.tsx.
  */
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
@@ -129,6 +130,14 @@ export default function NotificationSettingsPage() {
           </button>
         </form>
       ) : null}
+
+      <div className="card settings-card">
+        <h2>Email</h2>
+        <p className="muted" style={{ margin: 0 }}>A short weekly email about how your marks are doing. It is off until you turn it on.</p>
+        <Link to="/settings/email" className="btn btn-secondary" style={{ justifySelf: "start" }}>
+          Email summary settings
+        </Link>
+      </div>
     </>
   );
 }

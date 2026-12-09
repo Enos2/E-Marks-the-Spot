@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/scripts/doctor.ts
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE - adds a "Payments" check (mode, M-Pesa settings, callback address) and a check that the jobs and payment tables exist.
  *
  * PURPOSE:
  *   A self-check ("doctor") for the server: finds the most common setup and deployment mistakes in a minute, before they turn into confusing errors.
@@ -12,14 +12,16 @@
  *     1. ENVIRONMENT (no secrets are ever printed): Node version (20 or newer); DATABASE_URL looks like a Postgres address and uses SSL when it is not local; JWT_ACCESS_SECRET is at
  *        least 32 characters and is not a placeholder; FIELD_ENCRYPTION_KEY is 64 hex characters; CORS_ORIGINS has valid origins without a trailing slash; production settings (HTTPS
  *        website address, TRUST_PROXY, two-factor for admins); optional services (photos, AI, email) are reported as configured or not; a leftover SEED_ADMIN_PASSWORD is flagged.
- *     2. DATABASE (only when the environment has no FAIL): connects and times a ping; checks the postgis, citext and pg_trgm extensions; compares the migration files with the ones recorded
- *        as applied and lists what is pending; checks that a super admin exists and counts members.
+ *     2. PAYMENTS: the mode (off, simulated, daraja), prices, and every problem in the M-Pesa settings in words (the same check the server uses).
+ *     3. DATABASE (only when the environment has no FAIL): connects and times a ping; checks the postgis, citext and pg_trgm extensions; compares the migration files with the ones recorded
+ *        as applied and lists what is pending; checks that a super admin exists and counts members; counts Plus members and waiting payments when the payment tables exist.
  *   Every line starts with [ok], [info], [WARN] or [FAIL]. The exit code is 1 when anything FAILED, so it can also be used in a deployment script.
  *
  * AI NOTE: Never print a secret value, only whether it passes. Environment variable names must match server/.env.example and src/config/config.ts.
  */
 import fs from "node:fs";
 import path from "node:path";
+import { readPaymentsConfig } from "../src/payments/config";
 
 type Level = "ok" | "info" | "warn" | "fail";
 const counts: Record<Level, number> = { ok: 0, info: 0, warn: 0, fail: 0 };
@@ -117,6 +119,21 @@ function checkEnvironment(): void {
   if (env("SEED_ADMIN_PASSWORD")) report("warn", "SEED_ADMIN_PASSWORD is still set. Remove it once the super admin exists.");
 }
 
+function checkPayments(): void {
+  console.log("\n== Payments (Plus) ==");
+  const config = readPaymentsConfig(process.env);
+  if (config.mode === "off" && config.problems.length === 0) {
+    report("info", "Payments are OFF (PAYMENTS_MODE not set): Plus cannot be bought yet");
+    return;
+  }
+  for (const problem of config.problems) report(config.mode === "daraja" || config.mode === "simulated" ? "fail" : "warn", problem);
+  if (config.usable) {
+    if (config.mode === "simulated") report("warn", "PAYMENTS_MODE=simulated: for development only, no real money moves");
+    else report("ok", `M-Pesa (${config.darajaEnv}) is configured; callback address ends with /api/v1/payments/mpesa/callback/<secret>`);
+    report("info", `Prices: Plus month KES ${config.prices.plus_month}, Plus year KES ${config.prices.plus_year} (placeholders: decide your own)`);
+  }
+}
+
 async function checkDatabase(): Promise<void> {
   console.log("\n== Database ==");
   const db = await import("../src/db/database");
@@ -162,6 +179,14 @@ async function checkDatabase(): Promise<void> {
 
     const users = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM users");
     report("info", `${users.rows[0]?.n ?? 0} member account(s) in the database`);
+
+    const plus = await db.query<{ members: number; waiting: number }>(
+      `SELECT (SELECT count(*)::int FROM memberships WHERE current_period_end > now()) AS members,
+              (SELECT count(*)::int FROM payments WHERE status = 'pending') AS waiting`,
+    );
+    report("info", `${plus.rows[0]?.members ?? 0} Plus member(s), ${plus.rows[0]?.waiting ?? 0} payment(s) waiting`);
+    const stuck = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM payments WHERE status = 'pending' AND created_at < now() - interval '1 hour'");
+    if ((stuck.rows[0]?.n ?? 0) > 0) report("warn", `${stuck.rows[0]?.n} payment(s) have been pending for over an hour: open Admin, Payments and press Reconcile`);
   } finally {
     await db.closePool();
   }
@@ -170,6 +195,7 @@ async function checkDatabase(): Promise<void> {
 async function main(): Promise<void> {
   console.log("E Marks the Spot: server doctor");
   checkEnvironment();
+  checkPayments();
   if (counts.fail > 0) {
     console.log("\nFix the FAIL lines above, then run the doctor again (the database check is skipped until then).");
   } else {

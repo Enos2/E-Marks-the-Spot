@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/pages/admin.page.tsx
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE - adds the Payments page (/admin/payments).
  *
  * PURPOSE:
  *   The pages of the admin panel (all under /admin). Only signed-in members with an admin role can open them.
@@ -11,10 +11,11 @@
  *     /admin             Dashboard         (stats.read)         key numbers and charts
  *     /admin/users       Users             (users.read)         find and manage members
  *     /admin/reports     Reports           (reports.read)       the queue of member reports
- *     /admin/moderation  Moderation        (content.moderate)   hide or remove marks and hunts
+ *     /admin/moderation  Moderation        (content.moderate)   hide or remove marks, hunts and collections
  *     /admin/safety      Safety alerts     (help.view)          review "I am lost" alerts
+ *     /admin/payments    Payments          (system.manage)      Plus payments, reconcile, gift Plus
  *     /admin/audit       Audit log         (audit.read)         who did what, when and why
- *     /admin/settings    Settings          (open to admins)     AI switch, announcement, cleanup, roles
+ *     /admin/settings    Settings          (open to admins)     AI switch, announcement, cleanup, background jobs, roles
  *   Each page is wrapped in the admin frame (AdminShell), which loads the admin's permissions, shows only the sections their role allows, and explains clearly when a section is not allowed.
  *   Only the Dashboard appears in the sidebar (as "Admin"); the other sections are reached through the section bar inside the panel.
  *   SECURITY: the website's "admin" access rule is only a convenience. Every admin call is checked again on the server for sign-in, admin role, the specific permission and the rank rule,
@@ -27,6 +28,7 @@ import AdminShell from "../components/admin/AdminShell";
 import Audit from "../components/admin/Audit";
 import Dashboard from "../components/admin/Dashboard";
 import Moderation from "../components/admin/Moderation";
+import PaymentsPanel from "../components/admin/PaymentsPanel";
 import Reports from "../components/admin/Reports";
 import Safety from "../components/admin/Safety";
 import Users from "../components/admin/Users";
@@ -72,6 +74,14 @@ function SafetyPage() {
   );
 }
 
+function PaymentsPage() {
+  return (
+    <AdminShell permission="system.manage">
+      <PaymentsPanel />
+    </AdminShell>
+  );
+}
+
 function AuditPage() {
   return (
     <AdminShell permission="audit.read">
@@ -94,6 +104,7 @@ export const pages: PageEntry[] = [
   { route: { path: "/admin/reports", access: "admin", title: "Admin: Reports" }, Component: ReportsPage },
   { route: { path: "/admin/moderation", access: "admin", title: "Admin: Moderation" }, Component: ModerationPage },
   { route: { path: "/admin/safety", access: "admin", title: "Admin: Safety alerts" }, Component: SafetyPage },
+  { route: { path: "/admin/payments", access: "admin", title: "Admin: Payments" }, Component: PaymentsPage },
   { route: { path: "/admin/audit", access: "admin", title: "Admin: Audit log" }, Component: AuditPage },
   { route: { path: "/admin/settings", access: "admin", title: "Admin: Settings" }, Component: SettingsPage },
 ];

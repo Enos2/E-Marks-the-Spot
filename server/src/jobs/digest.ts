@@ -1,28 +1,30 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/src/jobs/digest.ts
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE - the weekly summary now goes through the email retry queue (lib/outbox.ts) and carries List-Unsubscribe headers (one-click when API_PUBLIC_URL is set).
  *
  * PURPOSE:
- *   The weekly email summary: works out what happened to a member's marks in the last 7 days, writes the email, and sends it to the members who asked for it.
+ *   The weekly email summary: works out what happened to a member's marks in the last 7 days, writes the email, and queues it for the members who asked for it.
  *
  * DETAILED EXPLANATION:
  *   OPT-IN AND SAFETY: only members with an ENABLED subscription, an ACTIVE account and a VERIFIED email address are considered, at most one email per 6 days each.
  *   CONTENT: counts from creator Insights for the last 7 days (shown, opened, likes, comments, reshares, saves, new followers), the member's most popular mark of the week, and how many
  *   notifications are unread, with links to the website. NO names of other people appear. If there is nothing to report the email is NOT sent (no empty emails).
+ *   DELIVERY: the email is saved in the outbox and sent by the email worker within about half a minute; a temporary provider problem is retried for up to a day (see lib/outbox.ts).
  *   UNSUBSCRIBE: every email has a link to /unsubscribe?token=... The token is the member id plus an HMAC signature made with the server's secret key, so nothing has to be stored and nobody
- *   can forge a link for someone else. The link opens a page with a button (so mail scanners that open links do not unsubscribe people by accident).
- *   renderDigest(), makeUnsubscribeToken() and verifyUnsubscribeToken() are PURE (unit-tested). The sending uses lib/mailer.ts, which never throws and prints to the log when the email
- *   provider is "console".
+ *   can forge a link for someone else. The link opens a page with a button (so mail scanners that open links do not unsubscribe people by accident). The email also carries the
+ *   List-Unsubscribe header that Gmail and others use for their own "Unsubscribe" button: with the optional environment variable API_PUBLIC_URL (the public https address of this API) it is the
+ *   one-click form (POST /api/v1/digest/one-click?token=...); without it, a plain link to the website page.
+ *   renderDigest(), buildUnsubscribeHeaders(), makeUnsubscribeToken() and verifyUnsubscribeToken() are PURE (unit-tested).
  *
- * CONNECTS TO: modules/insights/insights.ts (buildOverview), lib/mailer.ts, db tables digest_subscriptions (migration 009), users, notifications, jobs/jobs.ts, modules/digest/digest.ts.
+ * CONNECTS TO: modules/insights/insights.ts (buildOverview), lib/outbox.ts, db tables digest_subscriptions (migration 009), users, notifications, jobs/jobs.ts, modules/digest/digest.ts.
  *
- * AI NOTE: Keep it opt-in. Never include other people's names or any exact location in the email. Escape everything that goes into the HTML part.
+ * AI NOTE: Keep it opt-in. Never include other people's names or any exact location in the email. Escape everything that goes into the HTML part. Never log the token.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { env, logger } from "../config/config";
 import { query } from "../db/database";
-import { sendEmail } from "../lib/mailer";
+import { processOutbox, queueEmail } from "../lib/outbox";
 import { buildOverview } from "../modules/insights/insights";
 
 export interface DigestInput {
@@ -38,10 +40,11 @@ export interface DigestEmail {
   subject: string;
   text: string;
   html: string;
+  headers?: Record<string, string>;
 }
 
 /* ------------------------------------------------------------------ */
-/* Unsubscribe token (pure)                                             */
+/* Unsubscribe token and headers (pure)                                 */
 /* ------------------------------------------------------------------ */
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -60,6 +63,15 @@ export function verifyUnsubscribeToken(token: string, keyHex: string): string | 
   const expected = Buffer.from(makeUnsubscribeToken(userId, keyHex).slice(37));
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
   return userId;
+}
+
+/** The List-Unsubscribe header (and the one-click companion when the public API address is known). */
+export function buildUnsubscribeHeaders(options: { token: string; appUrl: string; apiUrl: string | null }): Record<string, string> {
+  if (options.apiUrl) {
+    const oneClick = `${options.apiUrl.replace(/\/$/, "")}/api/v1/digest/one-click?token=${options.token}`;
+    return { "List-Unsubscribe": `<${oneClick}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
+  }
+  return { "List-Unsubscribe": `<${options.appUrl.replace(/\/$/, "")}/unsubscribe?token=${options.token}>` };
 }
 
 /* ------------------------------------------------------------------ */
@@ -114,25 +126,32 @@ export function renderDigest(input: DigestInput, options: { force?: boolean } = 
 }
 
 /* ------------------------------------------------------------------ */
-/* Building and sending                                                 */
+/* Building and queueing                                                */
 /* ------------------------------------------------------------------ */
+
+function publicApiUrl(): string | null {
+  const value = (process.env["API_PUBLIC_URL"] ?? "").trim();
+  return /^https:\/\/[^/\s]+/i.test(value) ? value.replace(/\/$/, "") : null;
+}
 
 export async function composeDigest(userId: string, name: string, options: { force?: boolean } = {}): Promise<DigestEmail | null> {
   const overview = await buildOverview(userId, 7);
   const unread = await query<{ n: number }>("SELECT count(*)::int AS n FROM notifications WHERE user_id = $1 AND read_at IS NULL", [userId]);
   const top = overview.topMarks[0];
   const base = env.APP_BASE_URL.replace(/\/$/, "");
-  return renderDigest(
+  const token = makeUnsubscribeToken(userId, env.FIELD_ENCRYPTION_KEY);
+  const email = renderDigest(
     {
       name,
       appUrl: base,
-      unsubscribeUrl: `${base}/unsubscribe?token=${makeUnsubscribeToken(userId, env.FIELD_ENCRYPTION_KEY)}`,
+      unsubscribeUrl: `${base}/unsubscribe?token=${token}`,
       totals: overview.totals,
       topMark: top && top.points > 0 ? { id: top.id, title: top.title } : null,
       unread: unread.rows[0]?.n ?? 0,
     },
     options,
   );
+  return email ? { ...email, headers: buildUnsubscribeHeaders({ token, appUrl: base, apiUrl: publicApiUrl() }) } : null;
 }
 
 export interface DigestRecipient {
@@ -154,10 +173,10 @@ export async function selectDigestRecipients(limit: number): Promise<DigestRecip
   return result.rows;
 }
 
-/** The weekly job: sends to at most `limit` members. Never throws for one member's failure. */
-export async function sendDigests(limit: number): Promise<{ checked: number; sent: number; skipped: number }> {
+/** The weekly job: queues the email for at most `limit` members. Never throws for one member's failure. */
+export async function sendDigests(limit: number): Promise<{ checked: number; queued: number; skipped: number }> {
   const recipients = await selectDigestRecipients(limit);
-  let sent = 0;
+  let queued = 0;
   let skipped = 0;
   for (const recipient of recipients) {
     try {
@@ -166,15 +185,15 @@ export async function sendDigests(limit: number): Promise<{ checked: number; sen
         skipped += 1;
         continue;
       }
-      await sendEmail({ to: recipient.email, subject: email.subject, text: email.text, html: email.html });
+      await queueEmail({ userId: recipient.user_id, kind: "digest", to: recipient.email, subject: email.subject, text: email.text, html: email.html, ...(email.headers ? { headers: email.headers } : {}) });
       await query("UPDATE digest_subscriptions SET last_sent_at = now() WHERE user_id = $1", [recipient.user_id]);
-      sent += 1;
+      queued += 1;
     } catch (err) {
       logger.warn({ err }, "Could not prepare a digest");
       skipped += 1;
     }
   }
-  return { checked: recipients.length, sent, skipped };
+  return { checked: recipients.length, queued, skipped };
 }
 
 /** "Send me a sample now": works for any member with a verified email, even when there is nothing to report. */
@@ -186,7 +205,10 @@ export async function sendTestDigest(userId: string): Promise<"sent" | "unverifi
   const user = found.rows[0];
   if (!user || !user.email_verified_at) return "unverified";
   const email = await composeDigest(userId, user.display_name, { force: true });
-  if (email) await sendEmail({ to: user.email, subject: email.subject, text: email.text, html: email.html });
+  if (email) {
+    await queueEmail({ userId, kind: "digest-sample", to: user.email, subject: email.subject, text: email.text, html: email.html, ...(email.headers ? { headers: email.headers } : {}) });
+    void processOutbox(5).catch(() => undefined);
+  }
   return "sent";
 }
 

@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/src/modules/digest/digest.ts
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE - adds POST /one-click (the "List-Unsubscribe-Post" one-click unsubscribe used by Gmail and other mail programs).
  *
  * PURPOSE:
  *   The routes behind "Settings -> Email summary": turn the weekly summary on or off, send yourself a sample, and unsubscribe from the link in the email. Mounted at /api/v1/digest.
@@ -9,14 +9,17 @@
  * DETAILED EXPLANATION:
  *   GET  /            * {enabled, lastSentAt, emailVerified}.
  *   PUT  /            * {enabled: boolean}. Turning it ON requires a verified email address (otherwise 400, because the emails would not be sent anyway). It is OFF by default (opt-in).
- *   POST /test        * sends the summary to the member's own verified email right now, even when there is nothing to report (so they can check that email works). Max 3 per day per member.
+ *   POST /test        * queues the summary to the member's own verified email right now, even when there is nothing to report (so they can check that email works). Max 3 per day per member.
  *   POST /unsubscribe   {token} (NO sign-in needed). The token comes from the link in every email and is checked with a signature (see jobs/digest.ts); a good token switches the summary off.
  *                       A bad token answers 400 "This link is not valid". The answer never reveals whether an account exists.
- *   The website page /unsubscribe asks for a button click before calling this, so email scanners that open links do not unsubscribe anybody by accident.
+ *   POST /one-click     ?token=... (NO sign-in needed). The one-click unsubscribe that mail programs use for their own "Unsubscribe" button (RFC 8058): they POST to the address found in the
+ *                       List-Unsubscribe header of the email. The token is checked the same way and the summary is switched off at once. The token is in the query string; the request logger
+ *                       never records query strings. Answers 200 with a short text, or 400 for an invalid token.
+ *   The website page /unsubscribe asks for a button click before calling /unsubscribe, so email scanners that open links do not unsubscribe anybody by accident (a scanner does not POST).
  *
  * CONNECTS TO: jobs/digest.ts, db table digest_subscriptions (migration 009), config (FIELD_ENCRYPTION_KEY signs the token).
  *
- * AI NOTE: Never send a summary to an unverified address. Keep the opt-in default.
+ * AI NOTE: Never send a summary to an unverified address. Keep the opt-in default. Never log the token.
  */
 import { Router, type Request } from "express";
 import { z } from "zod";
@@ -28,9 +31,11 @@ import { sendTestDigest, verifyUnsubscribeToken } from "../../jobs/digest";
 export const digestRouter = Router();
 
 const getBody = <T>(req: Request): T => req.body as unknown as T;
+const getQuery = <T>(req: Request): T => req.query as unknown as T;
 
 const setSchema = z.object({ enabled: z.boolean() }).strict();
 const unsubscribeSchema = z.object({ token: z.string().min(40).max(200) }).strict();
+const oneClickQuery = z.object({ token: z.string().min(40).max(200) });
 
 const testSends = new Map<string, number[]>();
 const DAY_MS = 86_400_000;
@@ -97,6 +102,19 @@ digestRouter.post(
     if (!userId) throw new HttpError(400, "This link is not valid.", "invalid_token");
     await query("UPDATE digest_subscriptions SET enabled = FALSE WHERE user_id = $1", [userId]);
     res.json({ unsubscribed: true });
+  }),
+);
+
+digestRouter.post(
+  "/one-click",
+  writeLimiter,
+  validate(oneClickQuery, "query"),
+  asyncHandler(async (req, res) => {
+    const { token } = getQuery<z.infer<typeof oneClickQuery>>(req);
+    const userId = verifyUnsubscribeToken(token, env.FIELD_ENCRYPTION_KEY);
+    if (!userId) throw new HttpError(400, "This link is not valid.", "invalid_token");
+    await query("UPDATE digest_subscriptions SET enabled = FALSE WHERE user_id = $1", [userId]);
+    res.type("text/plain").send("You have been unsubscribed from the weekly summary.");
   }),
 );
 

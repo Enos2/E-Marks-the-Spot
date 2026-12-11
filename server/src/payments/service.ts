@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/src/payments/service.ts
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE - the payment receipt email now goes through the email retry queue (lib/outbox.ts), so a temporary email problem no longer loses a receipt.
  *
  * PURPOSE:
  *   The money logic of Plus: start a purchase, handle what the payment provider tells us, credit the membership exactly once, and look payments up. All database work for payments lives here.
@@ -13,14 +13,14 @@
  *   RESULT (applyResult), always inside one database transaction with the payment row locked:
  *     - A payment that already succeeded is never changed (idempotent: a repeated callback does nothing).
  *     - Success: the amount reported by the provider must equal the amount we asked for (otherwise the payment is marked failed, an event "amount_mismatch" is logged and NOTHING is credited);
- *       the M-Pesa receipt is saved (unique: a receipt can never pay twice); the membership is extended; the member gets an in-app notification and an email receipt.
+ *       the M-Pesa receipt is saved (unique: a receipt can never pay twice); the membership is extended; the member gets an in-app notification and an email receipt (queued, with retries).
  *     - Failure: result 1032 (the customer cancelled) = cancelled; anything else = failed.
  *   CALLBACK (handleMpesaCallback): a callback is only a HINT. Before crediting a success we ask the provider directly (query) and credit only if it confirms code 0. An unconfirmed
  *   "success" is logged ("callback_unverified") and the payment stays pending; reconcilePayment() can settle it later (also used when a callback never arrives).
  *   GIFTS (grantMembership): an admin can extend a member's Plus for free; recorded as granted_by_admin.
  *   Every step writes a row in payment_events (never containing a phone number).
  *
- * CONNECTS TO: payments/config.ts, plans.ts, provider.ts, mpesa.ts, lib/entitlements.ts, lib/notify.ts, lib/mailer.ts, db tables payments, payment_events, memberships (migration 010).
+ * CONNECTS TO: payments/config.ts, plans.ts, provider.ts, mpesa.ts, lib/entitlements.ts, lib/notify.ts, lib/outbox.ts, db tables payments, payment_events, memberships (migration 010).
  *
  * AI NOTE: Never credit a membership without a confirmed success. Never store a full phone number. Keep applyResult idempotent and inside the transaction.
  */
@@ -28,8 +28,8 @@ import type { PoolClient } from "pg";
 import { logger } from "../config/config";
 import { query, withTransaction } from "../db/database";
 import { invalidateEntitlements } from "../lib/entitlements";
-import { sendEmail } from "../lib/mailer";
 import { notifyUser } from "../lib/notify";
+import { queueEmail } from "../lib/outbox";
 import { HttpError } from "../middleware/security-middleware";
 import type { PaymentsConfig } from "./config";
 import { parseStkCallback } from "./mpesa";
@@ -249,7 +249,10 @@ async function sendReceipt(userId: string, planCode: PlanCode, amountKes: number
     const user = await query<{ email: string; display_name: string }>("SELECT email::text AS email, display_name FROM users WHERE id = $1", [userId]);
     const row = user.rows[0];
     if (!row) return;
-    await sendEmail({
+    // Queued, not sent directly: if the email provider has a hiccup the receipt is retried instead of lost.
+    await queueEmail({
+      userId,
+      kind: "receipt",
       to: row.email,
       subject: "Your E Marks the Spot Plus receipt",
       text: [
@@ -268,7 +271,7 @@ async function sendReceipt(userId: string, planCode: PlanCode, amountKes: number
         .join("\n"),
     });
   } catch (err) {
-    logger.warn({ err }, "Could not send a payment receipt");
+    logger.warn({ err }, "Could not queue a payment receipt");
   }
 }
 

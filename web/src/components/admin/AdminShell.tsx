@@ -1,14 +1,14 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/components/admin/AdminShell.tsx
- * STATUS: UPDATED FILE - adds the "Payments" section to the section bar (needs the system.manage permission).
+ * STATUS: UPDATED FILE - adds the "Operations" section (email queue and server errors) to the section bar (needs the system.manage permission).
  *
  * PURPOSE:
  *   The frame around every admin page: the title, the admin's own role, the bar of sections the admin may open, and a clear message when a role does not have access to a section.
  *
  * DETAILED EXPLANATION:
- *   - Sections: Dashboard, Users, Reports, Moderation, Safety alerts, Payments, Audit log and Settings. A section appears in the bar only if the admin's role holds the permission that section
- *     needs (Settings is open to every admin; the panels inside it check their own permission).
+ *   - Sections: Dashboard, Users, Reports, Moderation, Safety alerts, Payments, Operations, Audit log and Settings. A section appears in the bar only if the admin's role holds the permission that
+ *     section needs (Settings is open to every admin; the panels inside it check their own permission).
  *   - If an admin opens a section address they have no permission for, the page says so instead of showing empty data.
  *   - The role badge shows the admin's role and rank. Rank decides whom they can manage: only people of LOWER rank.
  *   - Everything the admin does here is recorded in the audit log by the server.
@@ -28,6 +28,7 @@ const SECTIONS: Array<{ path: string; label: string; permission: string | null; 
   { path: "/admin/moderation", label: "Moderation", permission: "content.moderate" },
   { path: "/admin/safety", label: "Safety alerts", permission: "help.view" },
   { path: "/admin/payments", label: "Payments", permission: "system.manage" },
+  { path: "/admin/operations", label: "Operations", permission: "system.manage" },
   { path: "/admin/audit", label: "Audit log", permission: "audit.read" },
   { path: "/admin/settings", label: "Settings", permission: null },
 ];

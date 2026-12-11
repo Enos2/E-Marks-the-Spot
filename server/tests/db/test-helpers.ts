@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/tests/db/test-helpers.ts
- * STATUS: UPDATED FILE - createMark() can now set a place name (needed by the search privacy tests).
+ * STATUS: UPDATED FILE - cleanup() now also removes emails queued for the reserved test domain (test.invalid), so a receipt or summary created during a test never lingers in the email queue.
  *
  * PURPOSE:
  *   Small helpers shared by the database tests: create temporary members, marks, follows, blocks and collections, and remove them again.
@@ -9,7 +9,7 @@
  * DETAILED EXPLANATION:
  *   - RUN_DB is true only when the environment variable TEST_DB is "yes" (the database tests are opt-in; see server/tests/README.md).
  *   - Every test member gets a username starting with "zt_" and an email at the reserved domain test.invalid, so test data can never be mistaken for a real member.
- *   - cleanup(users) deletes the members; the database removes their marks, follows, blocks, collections and reports by cascade.
+ *   - cleanup(users) deletes the members; the database removes their marks, follows, blocks, collections and reports by cascade. Emails queued for @test.invalid addresses are deleted too.
  *   - The helpers insert rows directly with SQL (no passwords or tokens), because these tests check the DATABASE RULES, not the sign-in flow.
  *
  * AI NOTE: Always call cleanup() in an `after` hook, even when a test fails.
@@ -99,6 +99,8 @@ export async function addToCollection(collectionId: string, markId: string): Pro
 }
 
 export async function cleanup(users: TestUser[]): Promise<void> {
+  // Emails queued for test members (receipts, summaries) must not linger or be sent to a real provider later.
+  await query("DELETE FROM email_outbox WHERE to_email LIKE '%@test.invalid'").catch(() => undefined);
   if (users.length === 0) return;
   await query("DELETE FROM users WHERE id = ANY($1::uuid[])", [users.map((u) => u.id)]);
 }

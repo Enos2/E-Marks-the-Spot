@@ -1,11 +1,11 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/src/server.ts
- * STATUS: UPDATED FILE - starts the background job runner (feed roll-up, cleanup, weekly email summary) and stops it on shutdown.
+ * STATUS: UPDATED FILE - starts and stops the email worker (retries queued emails), and records crashes outside any request in the error tracker.
  *
  * PURPOSE:
  *   Process entry point for E Marks the Spot: creates the HTTP server with safe timeouts, starts listening, runs the scheduled cleanup
- *   job and the background jobs, and shuts down gracefully (SIGINT/SIGTERM) while logging unhandled errors.
+ *   job, the background jobs and the email worker, and shuts down gracefully (SIGINT/SIGTERM) while logging unhandled errors.
  *
  * DETAILED EXPLANATION:
  *   - TIMEOUTS protect against slow-request (Slowloris-style) attacks.
@@ -13,9 +13,12 @@
  *     notifications, unused uploads, trashed marks/hunts and accounts older than 30 days, ends hunts past their end time, closes stale help alerts
  *     and wipes stale helper locations. A running job is never started twice at once. The job is idempotent, so running several server
  *     instances is safe (they just repeat harmless work). It is skipped when NODE_ENV=test.
- *   - BACKGROUND JOBS: startJobs() (jobs/runner.ts) checks every minute which jobs in jobs/jobs.ts are due: the hourly roll-up of feed counters into daily totals, the daily cleanup of
- *     old counters, and the weekly opt-in email summary. Each run is recorded in the job_runs table, and only one copy of a job runs at a time across ALL server instances (a database lock),
+ *   - BACKGROUND JOBS: startJobs() (jobs/runner.ts) checks every minute which jobs in jobs/jobs.ts are due: the hourly roll-up of feed counters into daily totals, the daily cleanups, and the
+ *     weekly opt-in email summary. Each run is recorded in the job_runs table, and only one copy of a job runs at a time across ALL server instances (a database lock),
  *     so running several instances is safe. Admins can see and run them from Admin -> Settings -> Jobs. Skipped when NODE_ENV=test.
+ *   - EMAIL WORKER: startOutboxWorker() (lib/outbox.ts) sends queued emails (receipts, the weekly summary) every 30 seconds and retries failures with growing waits. Two instances never send
+ *     the same email (row locking). Skipped when NODE_ENV=test.
+ *   - ERROR TRACKING: unhandled promise rejections and uncaught exceptions are recorded (scrubbed) in the error tracker (lib/error-capture.ts) in addition to the log.
  *   - STARTUP SUMMARY: the log lists which optional features are switched on (photos, AI, email, push, admin 2FA), so a missing key is obvious.
  *   - GRACEFUL SHUTDOWN: stops accepting connections, waits for requests to finish (max 10 s), closes the database pool, then exits.
  *
@@ -27,6 +30,8 @@ import { closePool } from "./db/database";
 import { createApp } from "./app";
 import { JOBS } from "./jobs/jobs";
 import { startJobs, stopJobs } from "./jobs/runner";
+import { captureProcessError } from "./lib/error-capture";
+import { startOutboxWorker, stopOutboxWorker } from "./lib/outbox";
 import { runMaintenance } from "./modules/admin/admin";
 
 const app = createApp();
@@ -77,6 +82,7 @@ if (env.NODE_ENV !== "test") {
   firstRun.unref();
   hourly.unref();
   startJobs(JOBS);
+  startOutboxWorker();
 }
 
 /* ---------------- graceful shutdown ---------------- */
@@ -89,6 +95,7 @@ async function shutdown(signal: string): Promise<void> {
   if (firstRun) clearTimeout(firstRun);
   if (hourly) clearInterval(hourly);
   stopJobs();
+  stopOutboxWorker();
 
   const forceExit = setTimeout(() => {
     logger.error("Forced shutdown after timeout");
@@ -109,10 +116,12 @@ process.on("SIGINT", () => void shutdown("SIGINT"));
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("unhandledRejection", (reason) => {
   logger.error({ reason }, "Unhandled promise rejection");
+  void captureProcessError(reason);
 });
 process.on("uncaughtException", (err) => {
   logger.fatal({ err }, "Uncaught exception - exiting");
-  process.exit(1);
+  // Give the error tracker a moment to write the row before the process exits.
+  void captureProcessError(err).finally(() => setTimeout(() => process.exit(1), 300));
 });
 
 // File: server/src/server.ts

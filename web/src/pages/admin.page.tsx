@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/pages/admin.page.tsx
- * STATUS: UPDATED FILE - adds the Operations page (/admin/operations).
+ * STATUS: UPDATED FILE - adds the Businesses page (/admin/businesses).
  *
  * PURPOSE:
  *   The pages of the admin panel (all under /admin). Only signed-in members with an admin role can open them.
@@ -12,6 +12,7 @@
  *     /admin/users       Users             (users.read)         find and manage members
  *     /admin/reports     Reports           (reports.read)       the queue of member reports
  *     /admin/moderation  Moderation        (content.moderate)   hide or remove marks, hunts and collections
+ *     /admin/businesses  Businesses        (content.moderate)   review Places listings, listing periods, sponsor labels
  *     /admin/safety      Safety alerts     (help.view)          review "I am lost" alerts
  *     /admin/payments    Payments          (system.manage)      Plus payments, reconcile, gift Plus
  *     /admin/operations  Operations        (system.manage)      email queue health and server errors
@@ -27,6 +28,7 @@
 import AdminSettings from "../components/admin/AdminSettings";
 import AdminShell from "../components/admin/AdminShell";
 import Audit from "../components/admin/Audit";
+import BusinessPanel from "../components/admin/BusinessPanel";
 import Dashboard from "../components/admin/Dashboard";
 import Moderation from "../components/admin/Moderation";
 import OpsPanel from "../components/admin/OpsPanel";
@@ -64,6 +66,14 @@ function ModerationPage() {
   return (
     <AdminShell permission="content.moderate">
       <Moderation />
+    </AdminShell>
+  );
+}
+
+function BusinessesPage() {
+  return (
+    <AdminShell permission="content.moderate">
+      <BusinessPanel />
     </AdminShell>
   );
 }
@@ -113,6 +123,7 @@ export const pages: PageEntry[] = [
   { route: { path: "/admin/users", access: "admin", title: "Admin: Users" }, Component: UsersPage },
   { route: { path: "/admin/reports", access: "admin", title: "Admin: Reports" }, Component: ReportsPage },
   { route: { path: "/admin/moderation", access: "admin", title: "Admin: Moderation" }, Component: ModerationPage },
+  { route: { path: "/admin/businesses", access: "admin", title: "Admin: Businesses" }, Component: BusinessesPage },
   { route: { path: "/admin/safety", access: "admin", title: "Admin: Safety alerts" }, Component: SafetyPage },
   { route: { path: "/admin/payments", access: "admin", title: "Admin: Payments" }, Component: PaymentsPage },
   { route: { path: "/admin/operations", access: "admin", title: "Admin: Operations" }, Component: OperationsPage },

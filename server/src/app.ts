@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/src/app.ts
- * STATUS: UPDATED FILE - mounts the admin operations tools (/api/v1/admin/ops, before /admin) and records unexpected errors in the error tracker (errorCapture, right before the error handler).
+ * STATUS: UPDATED FILE - mounts Places (/api/v1/business) and the moderators' business tools (/api/v1/admin/business, before /admin). 22 route groups in total.
  *
  * PURPOSE:
  *   Builds the Express application for E Marks the Spot: security layer, body parsing, request logging, health check, all module routes,
@@ -29,6 +29,7 @@
  *     /digest           the opt-in weekly email summary (settings, sample, one-click unsubscribe)
  *     /payments         Plus: plans, my status, M-Pesa checkout, progress, Safaricom's callback, simulated purchase (development only)
  *     /plus             features that come with Plus (extended insights)
+ *     /business         Places: the business directory, owners' listings, reports, sponsored hunts
  *     /hunts            treasure hunts, checkpoints, play, leaderboard, chat
  *     /help             the "I am lost" alert system
  *     /ai               AI assistant features
@@ -36,6 +37,7 @@
  *     /admin/jobs       background jobs: status, history, "Run now" (system.manage); mounted BEFORE /admin
  *     /admin/payments   payments summary, list, reconcile, gift Plus (system.manage); mounted BEFORE /admin
  *     /admin/ops        email queue health and the error tracker (system.manage); mounted BEFORE /admin
+ *     /admin/business   review listings, listing periods, featuring, suspending, sponsor labels (content.moderate); mounted BEFORE /admin
  *     /admin            ranked admin tools (every route needs an admin role and a permission)
  *     /meta             public announcement banner and feature flags
  *   GET /health and GET /api/v1 are public and reveal nothing sensitive.
@@ -44,7 +46,7 @@
  *
  * AI NOTE: Keep applySecurity() first and errorHandler last (errorCapture just before it). New modules are mounted ONLY in the ROUTE MOUNTS block. The 1 MB limit is
  *          deliberately limited to /api/v1/marks; do not raise the global limit. Uploads of files never go through this server (Cloudinary).
- *          /admin/jobs, /admin/payments and /admin/ops must stay before /admin so the more specific path matches first. Keep the callback-secret redaction in requestLogger.
+ *          Every /admin/<name> router must stay before /admin so the more specific path matches first. Keep the callback-secret redaction in requestLogger.
  */
 import express, { type Application, type RequestHandler } from "express";
 import cookieParser from "cookie-parser";
@@ -59,11 +61,13 @@ import {
   notFoundHandler,
 } from "./middleware/security-middleware";
 import { adminRouter, publicMetaRouter } from "./modules/admin/admin";
+import { adminBusinessRouter } from "./modules/admin/admin-business";
 import { adminJobsRouter } from "./modules/admin/admin-jobs";
 import { adminOpsRouter } from "./modules/admin/admin-ops";
 import { adminPaymentsRouter } from "./modules/admin/admin-payments";
 import { aiRouter } from "./modules/ai/ai";
 import { authRouter } from "./modules/auth/auth";
+import { businessRouter } from "./modules/business/business";
 import { collectionsRouter } from "./modules/collections/collections";
 import { digestRouter } from "./modules/digest/digest";
 import { feedRouter } from "./modules/feed/feed";
@@ -137,6 +141,7 @@ export function createApp(): Application {
   app.use("/api/v1/digest", digestRouter);
   app.use("/api/v1/payments", paymentsRouter);
   app.use("/api/v1/plus", plusRouter);
+  app.use("/api/v1/business", businessRouter);
   app.use("/api/v1/hunts", huntsRouter);
   app.use("/api/v1/help", helpRouter);
   app.use("/api/v1/ai", aiRouter);
@@ -144,6 +149,7 @@ export function createApp(): Application {
   app.use("/api/v1/admin/jobs", adminJobsRouter); // must stay before /api/v1/admin
   app.use("/api/v1/admin/payments", adminPaymentsRouter); // must stay before /api/v1/admin
   app.use("/api/v1/admin/ops", adminOpsRouter); // must stay before /api/v1/admin
+  app.use("/api/v1/admin/business", adminBusinessRouter); // must stay before /api/v1/admin
   app.use("/api/v1/admin", adminRouter);
   app.use("/api/v1/meta", publicMetaRouter);
 

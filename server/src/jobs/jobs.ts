@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/src/jobs/jobs.ts
- * STATUS: UPDATED FILE - adds the retention jobs for the email queue and the error tracker, and the weekly digest now reports "queued".
+ * STATUS: UPDATED FILE - adds the "ops-alerts" job (every 10 minutes) and corrects the documented time of error-cleanup (02:00 UTC, as it really runs).
  *
  * PURPOSE:
  *   The list of background jobs of E Marks the Spot and what each one does.
@@ -13,17 +13,20 @@
  *   feed-cleanup    every day at 01:00 UTC. Deletes hourly counters older than 15 days that are already rolled up, any hourly counter older than 30 days, daily totals older than 400 days,
  *                   and job history older than 60 days.
  *   outbox-cleanup  every day at 02:00 UTC. Deletes SENT emails older than 7 days and dead or cancelled emails older than 30 days from the email queue (their text was wiped when they were sent).
- *   error-cleanup   every day at 02:30 UTC. Deletes resolved and ignored errors not seen for 30 days, and open errors not seen for 90 days, from the error tracker.
+ *   error-cleanup   every day at 02:00 UTC. Deletes resolved and ignored errors not seen for 30 days, and open errors not seen for 90 days, from the error tracker.
+ *   ops-alerts      every 10 minutes. Measures error spikes, dead or stuck emails, stuck payments, business listings waiting and failed jobs, and tells the admins (in the app and by email),
+ *                   with cooldowns (see jobs/ops-alerts.ts and lib/alert-rules.ts).
  *   weekly-digest   every Monday 06:00 UTC (09:00 Nairobi). Queues the opt-in weekly email summary for at most 300 members per run (see jobs/digest.ts); the email worker sends it.
  *   The general maintenance job (expired tokens, trash, stale help alerts ...) still runs from server.ts every hour; it was not changed. Sending queued emails is done by the email worker
  *   (lib/outbox.ts, every 30 seconds), not by this list.
  *
- * CONNECTS TO: jobs/runner.ts (JobDefinition), jobs/digest.ts, db tables mark_feed_hourly (migration 008), mark_feed_daily and job_runs (migration 009), email_outbox and error_events (migration 011).
+ * CONNECTS TO: jobs/runner.ts (JobDefinition), jobs/digest.ts, jobs/ops-alerts.ts, db tables mark_feed_hourly (migration 008), mark_feed_daily and job_runs (migration 009), email_outbox and error_events (migration 011).
  *
  * AI NOTE: Every job must be idempotent. Add a new job by adding one entry to JOBS (it appears in the admin Jobs panel by itself).
  */
 import { query } from "../db/database";
 import { sendDigests } from "./digest";
+import { runOpsAlerts } from "./ops-alerts";
 import type { JobDefinition } from "./runner";
 
 export const JOBS_TZ = "Africa/Nairobi";
@@ -90,6 +93,16 @@ export const JOBS: JobDefinition[] = [
       const closed = await query("DELETE FROM error_events WHERE status IN ('resolved', 'ignored') AND last_seen < now() - interval '30 days'");
       const stale = await query("DELETE FROM error_events WHERE status = 'open' AND last_seen < now() - interval '90 days'");
       return { closedDeleted: closed.rowCount ?? 0, staleOpenDeleted: stale.rowCount ?? 0 };
+    },
+  },
+  {
+    name: "ops-alerts",
+    title: "Operations alerts",
+    description: "Every 10 minutes: checks for error spikes, dead or stuck emails, stuck payments, business listings waiting too long and failed jobs, and tells the admins in the app and by email (with cooldowns).",
+    schedule: { kind: "interval", everyMinutes: 10 },
+    run: async () => {
+      const result = await runOpsAlerts();
+      return { alertsSent: result.sent, recipients: result.recipients };
     },
   },
   {

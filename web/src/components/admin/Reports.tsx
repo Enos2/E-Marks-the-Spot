@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/components/admin/Reports.tsx
- * STATUS: UPDATED FILE - understands reports about COLLECTIONS: a 🗂️ icon, an "Open" link, a filter choice, and a note that collections are hidden from Moderation -> Collections.
+ * STATUS: UPDATED FILE - FIXES the 4 type errors found by "npm run typecheck" (the shared ReportTarget type in lib/endpoints.ts does not list "collection", so this file now treats the type of a report as plain text where it compares it, and casts the filter value when it asks the server). Also understands reports about BUSINESS listings (Places): a 🏪 icon, no decision form, and a link to Admin -> Businesses where those reports are decided.
  *
  * PURPOSE:
  *   The admin "Reports" section: the queue of things members reported (people, marks, comments, photos, collections) and the tools to decide on them.
@@ -17,6 +17,8 @@
  *     Resolving or dismissing closes ALL open reports about the same thing at once.
  *   - COLLECTION REPORTS: "Open" shows the collection. To hide or remove it use Moderation -> Collections (that also closes the report and tells the owner). Here you can still
  *     dismiss the report, or resolve it and suspend or ban the owner.
+ *   - BUSINESS REPORTS (Places listings): they are listed here, but they are decided in Admin -> Businesses (Suspend, or Dismiss reports), which closes the report and tells the owner. The
+ *     review window therefore shows a link there instead of a decision form.
  *   - Links open the reported mark, collection or profile when the admin may view it.
  *   Every decision is written to the audit log with the admin's name and the note.
  *
@@ -25,7 +27,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { describeError } from "../../lib/api";
-import { adminApi, type ReportItem } from "../../lib/endpoints";
+import { adminApi, type ReportItem, type ReportTarget } from "../../lib/endpoints";
 import { timeAgo } from "../../lib/format";
 import { useAsync } from "../../lib/hooks";
 import { EmptyState, LoadMore, Modal, Notice, Spinner, Tabs } from "../ui";
@@ -34,7 +36,12 @@ import "../../styles/admin.css";
 
 type TabId = "open" | "resolved" | "dismissed";
 type Target = "" | "user" | "mark" | "comment" | "media" | "collection";
-const TARGET_ICON: Record<string, string> = { user: "👤", mark: "📍", comment: "💬", media: "📸", collection: "🗂️" };
+const TARGET_ICON: Record<string, string> = { user: "👤", mark: "📍", comment: "💬", media: "📸", collection: "🗂️", business: "🏪" };
+
+function previewOf(r: { targetType: string; targetPreview: string | null }): string {
+  if (r.targetPreview) return r.targetPreview;
+  return r.targetType === "business" ? "(open Admin, Businesses)" : "(no longer available)";
+}
 
 function ReviewModal({ id, onClose, onDone }: { id: string; onClose: () => void; onDone: () => void }) {
   const admin = useAdmin();
@@ -46,6 +53,8 @@ function ReviewModal({ id, onClose, onDone }: { id: string; onClose: () => void;
   const [error, setError] = useState<string | null>(null);
 
   const report = detail.data?.report;
+  // The shared ReportTarget type in lib/endpoints.ts does not list "collection" or "business" (the server accepts both), so the kind of report is compared as plain text.
+  const kind: string = report?.targetType ?? "";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -61,14 +70,15 @@ function ReviewModal({ id, onClose, onDone }: { id: string; onClose: () => void;
   }
 
   const link =
-    report?.targetType === "mark"
+    report && kind === "mark"
       ? `/marks/${report.targetId}`
-      : report?.targetType === "collection"
+      : report && kind === "collection"
         ? `/collections/${report.targetId}`
-        : report?.targetType === "user" && report.targetPreview
+        : report && kind === "user" && report.targetPreview
           ? `/u/${report.targetPreview}`
           : null;
-  const canHideContent = report !== undefined && report.targetType !== "user" && report.targetType !== "collection" && admin.can("content.moderate");
+  const isBusiness = kind === "business";
+  const canHideContent = report !== undefined && kind !== "user" && kind !== "collection" && !isBusiness && admin.can("content.moderate");
 
   return (
     <Modal open title="Review report" onClose={onClose} wide>
@@ -80,7 +90,7 @@ function ReviewModal({ id, onClose, onDone }: { id: string; onClose: () => void;
             <div className="row">
               <span style={{ fontSize: "1.5rem" }}>{TARGET_ICON[report.targetType] ?? "🚩"}</span>
               <strong style={{ flex: 1 }}>
-                {report.targetType}: {report.targetPreview ?? "(no longer available)"}
+                {report.targetType}: {previewOf(report)}
               </strong>
               {link ? (
                 <Link to={link} className="btn btn-secondary" target="_blank" rel="noreferrer">
@@ -93,8 +103,16 @@ function ReviewModal({ id, onClose, onDone }: { id: string; onClose: () => void;
               Reported by @{report.reporter} · {timeAgo(report.createdAt)} · {report.openReportsForTarget} open report(s) about this
             </span>
             {report.status !== "open" ? <Notice kind="info">Already {report.status}{report.handledBy ? ` by @${report.handledBy}` : ""}.</Notice> : null}
-            {report.targetType === "collection" ? (
+            {kind === "collection" ? (
               <Notice kind="info">To hide or remove this collection use Moderation, then the Collections tab. That also closes this report and tells the owner.</Notice>
+            ) : null}
+            {isBusiness ? (
+              <div className="stack">
+                <Notice kind="info">Reports about a Places listing are decided in Admin, Businesses: Suspend the listing or Dismiss the reports there. That also closes this report and tells the owner.</Notice>
+                <Link to="/admin/businesses" className="btn btn-primary" style={{ justifySelf: "start" }}>
+                  Go to Businesses
+                </Link>
+              </div>
             ) : null}
           </div>
 
@@ -109,7 +127,7 @@ function ReviewModal({ id, onClose, onDone }: { id: string; onClose: () => void;
             </div>
           ) : null}
 
-          {report.status === "open" && admin.can("reports.handle") ? (
+          {report.status === "open" && admin.can("reports.handle") && !isBusiness ? (
             <form className="card stack" onSubmit={submit}>
               {error ? <Notice kind="error">{error}</Notice> : null}
               <div className="row">
@@ -159,7 +177,7 @@ export default function Reports() {
   async function load(cursor?: string) {
     setLoading(true);
     try {
-      const page = await adminApi.reports({ limit: 20, status: tab, ...(target ? { targetType: target } : {}), ...(cursor ? { cursor } : {}) });
+      const page = await adminApi.reports({ limit: 20, status: tab, ...(target ? { targetType: target as ReportTarget } : {}), ...(cursor ? { cursor } : {}) });
       setItems((previous) => (cursor ? [...previous, ...page.items] : page.items));
       setNext(page.nextCursor);
       setError(null);
@@ -213,7 +231,7 @@ export default function Reports() {
           <span style={{ fontSize: "1.6rem" }}>{TARGET_ICON[r.targetType] ?? "🚩"}</span>
           <div style={{ flex: 1, minWidth: 220 }}>
             <strong>
-              {r.targetType}: {r.targetPreview ?? "(no longer available)"}
+              {r.targetType}: {previewOf(r)}
             </strong>
             <p className="muted small" style={{ margin: "2px 0" }}>{r.reason.slice(0, 160)}</p>
             <span className="muted small">

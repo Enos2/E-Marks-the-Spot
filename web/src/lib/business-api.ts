@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/lib/business-api.ts
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE - FIXES the type error found by "npm run typecheck": DirectoryParams is now a "type" alias instead of an interface, so it can be passed as a query object (the project rule written in lib/endpoints.ts).
  *
  * PURPOSE:
  *   Typed calls to the server's Places routes (/api/v1/business) and to the moderators' business tools (/api/v1/admin/business).
@@ -13,6 +13,8 @@
  *   Separate from lib/endpoints.ts on purpose. The mobile app gets an IDENTICAL copy later.
  *
  * CONNECTS TO: lib/api.ts (apiRequest), server/src/modules/business and admin-business.
+ *
+ * AI NOTE: Any object passed as "query" must have a "type" alias (not an interface), or TypeScript reports a missing index signature.
  */
 import { apiRequest } from "./api";
 
@@ -74,7 +76,7 @@ export interface BusinessInput {
   openingHours?: string;
 }
 
-export interface DirectoryParams {
+export type DirectoryParams = {
   category?: BusinessCategory;
   q?: string;
   lat?: number;
@@ -82,7 +84,7 @@ export interface DirectoryParams {
   radiusKm?: 5 | 10 | 25 | 50;
   limit?: number;
   offset?: number;
-}
+};
 
 export interface SponsoredHunt {
   huntId: string;

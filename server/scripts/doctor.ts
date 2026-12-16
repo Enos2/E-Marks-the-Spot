@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/scripts/doctor.ts
- * STATUS: UPDATED FILE - adds a "Payments" check (mode, M-Pesa settings, callback address) and a check that the jobs and payment tables exist.
+ * STATUS: UPDATED FILE - accepts sslmode=verify-full (and verify-ca) as a good Neon connection setting, not only sslmode=require (the pg driver now prints a notice recommending verify-full).
  *
  * PURPOSE:
  *   A self-check ("doctor") for the server: finds the most common setup and deployment mistakes in a minute, before they turn into confusing errors.
@@ -68,7 +68,7 @@ function checkEnvironment(): void {
   else if (!/^postgres(ql)?:\/\//i.test(database)) report("fail", "DATABASE_URL must start with postgresql://");
   else {
     const local = /@(localhost|127\.0\.0\.1)/i.test(database);
-    if (!local && !/sslmode=require/i.test(database)) report("warn", "DATABASE_URL is not local and has no sslmode=require: Neon needs ?sslmode=require");
+    if (!local && !/sslmode=(require|verify-full|verify-ca)/i.test(database)) report("warn", "DATABASE_URL is not local and has no sslmode: Neon needs ?sslmode=verify-full (or require)");
     else report("ok", "DATABASE_URL looks right");
   }
 

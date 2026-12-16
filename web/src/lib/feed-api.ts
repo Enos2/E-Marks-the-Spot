@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/lib/feed-api.ts
- * STATUS: UPDATED FILE (E-Rank v2) - adds search(), events(), the interest picker calls (explicit picks, skip) and the new shape of interests.get().
+ * STATUS: UPDATED FILE - FIXES the type errors found by "npm run typecheck": FeedParams and SearchParams are now "type" aliases instead of interfaces, so they can be passed as query objects (the project rule written in lib/endpoints.ts).
  *
  * PURPOSE:
  *   Typed calls to the server's feed routes (/api/v1/feed): the ranked Home, Following, Trending and Search lists, the "show less" choices, and what the feed has learned about the member.
@@ -16,6 +16,8 @@
  *   Separate from lib/endpoints.ts on purpose (that shared file stays unchanged). The mobile app gets an IDENTICAL copy later.
  *
  * CONNECTS TO: lib/api.ts (apiRequest), lib/endpoints.ts (types), server/src/modules/feed/feed.ts.
+ *
+ * AI NOTE: Any object passed as "query" must have a "type" alias (not an interface), or TypeScript reports a missing index signature.
  */
 import { apiRequest } from "./api";
 import type { Category, Page, PublicMark } from "./endpoints";
@@ -33,20 +35,20 @@ export interface FeedPage {
   nextCursor: string | null;
 }
 
-export interface FeedParams {
+export type FeedParams = {
   limit?: number;
   cursor?: string;
   lat?: number;
   lng?: number;
-}
+};
 
-export interface SearchParams {
+export type SearchParams = {
   q: string;
   limit?: number;
   cursor?: string;
   category?: Category;
   tag?: string;
-}
+};
 
 export type FeedbackKind = "hide_mark" | "less_author" | "less_category" | "less_tag";
 

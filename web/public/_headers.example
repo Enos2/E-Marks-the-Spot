@@ -1,0 +1,23 @@
+# PROJECT: E Marks the Spot
+# FILE: web/public/_headers.example
+# STATUS: UPDATED FILE - FIXES the Referrer-Policy: it was "no-referrer", which makes OpenStreetMap block the map tiles (403 Access blocked); it is now "strict-origin-when-cross-origin".
+# PURPOSE: A ready-to-edit set of security headers for the website, to switch on at launch.
+# DETAILED EXPLANATION:
+#   HOW TO USE: copy this file to web/public/_headers (remove ".example"), replace EVERY "https://api.example.com" with the real API address, commit. Cloudflare Pages and Netlify apply the file.
+#   WHAT IT DOES: the Content-Security-Policy tells the browser where the page may load things from: its own scripts, the API, Cloudinary photos and the map tiles. It blocks everything else,
+#   which stops many injected-script attacks. The other headers stop the site being framed by other sites, stop type-guessing and limit what the browser shares.
+#   REFERRER-POLICY: the map's tile servers (OpenStreetMap) need to receive the website's address as the "Referer" or they refuse the tiles. "strict-origin-when-cross-origin" sends other sites
+#   only the origin (never the page path or query). Never use "no-referrer" here or in index.html.
+#   IF SOMETHING IS BLOCKED: open the browser console, read the "Refused to load..." message, and add that address to the right line (map tiles in img-src, photos in img-src, API in connect-src).
+#   This file is named .example on purpose: shipping it unedited would block the real API.
+
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://res.cloudinary.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org; connect-src 'self' https://api.example.com https://api.cloudinary.com; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: geolocation=(self), camera=(self), microphone=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+
+# File: web/public/_headers.example
+# End of file

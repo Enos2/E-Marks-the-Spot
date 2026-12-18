@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/pages/register.page.tsx
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE - adds the required tick box "I agree to the Terms of Use and the Privacy Policy" (with links to both and the minimum age), checked before the account is created.
  *
  * PURPOSE:
  *   The Create-account page (/register) of the E Marks the Spot website.
@@ -13,6 +13,8 @@
  *   - After the account is created the visitor is signed in at once and a "verify your email" message is sent by the server in the background.
  *     The top bar then shows a reminder until the email is verified.
  *   - New accounts are private by default: nothing is shared until the person chooses to share it.
+ *   - CONSENT: the person must tick that they meet the minimum age and agree to the Terms of Use and the Privacy Policy (both open in a new tab). The tick is checked in the browser; the server does not
+ *     record the date of consent yet (a possible later improvement).
  *
  * CONNECTS TO: lib/auth.tsx (register), lib/api.ts (describeError), components/ui.tsx (Notice).
  *
@@ -23,6 +25,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Notice } from "../components/ui";
 import { describeError } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { LEGAL } from "../lib/legal-content";
 import type { PageRoute } from "../lib/page-registry";
 
 export const route: PageRoute = { path: "/register", access: "guest", title: "Create account" };
@@ -50,6 +53,7 @@ export default function RegisterPage() {
   const [values, setValues] = useState<Values>({ email: "", username: "", displayName: "", password: "", confirm: "" });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [agreed, setAgreed] = useState(false);
 
   const update = (field: keyof Values, value: string) => setValues((prev) => ({ ...prev, [field]: value }));
 
@@ -59,6 +63,10 @@ export default function RegisterPage() {
     const problem = validate(values);
     if (problem) {
       setError(problem);
+      return;
+    }
+    if (!agreed) {
+      setError("Please tick the box to agree to the Terms of Use and the Privacy Policy.");
       return;
     }
     setBusy(true);
@@ -107,6 +115,21 @@ export default function RegisterPage() {
           <label htmlFor="confirm-password">Confirm password</label>
           <input id="confirm-password" type="password" autoComplete="new-password" value={values.confirm} onChange={(e) => update("confirm", e.target.value)} required />
         </div>
+
+        <label className="checkbox-row">
+          <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+          <span>
+            I am at least {LEGAL.minimumAge} years old (or I have a parent or guardian's permission) and I agree to the{" "}
+            <Link to="/terms" target="_blank" rel="noopener noreferrer">
+              Terms of Use
+            </Link>{" "}
+            and the{" "}
+            <Link to="/privacy" target="_blank" rel="noopener noreferrer">
+              Privacy Policy
+            </Link>
+            .
+          </span>
+        </label>
 
         <button type="submit" className="btn btn-primary" disabled={busy}>
           {busy ? "Creating account..." : "Create account"}

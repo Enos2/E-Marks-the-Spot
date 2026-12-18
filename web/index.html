@@ -1,19 +1,25 @@
 <!--
   PROJECT: E Marks the Spot
   FILE: web/index.html
-  STATUS: UPDATED FILE - adds the favicon (logo mark) and a theme-colour that the theme system keeps in sync.
+  STATUS: UPDATED FILE - FIXES the blocked map tiles ("403 Access blocked" from OpenStreetMap): the referrer policy was "no-referrer"; it is now "strict-origin-when-cross-origin".
 
   PURPOSE: HTML shell for the E Marks the Spot website. Vite injects the app into #root.
 
   DETAILED EXPLANATION: The favicon is web/public/favicon.svg. The <meta name="theme-color"> value is updated by lib/themes.ts so that the browser bar on
   phones matches the chosen theme. Set a strict Content-Security-Policy as an HTTP header on the production host (a meta tag would break Vite's dev mode).
+  REFERRER POLICY: OpenStreetMap's public map servers identify an app by the "Referer" header and BLOCK requests that have none (the map then shows "403 Access blocked").
+  "strict-origin-when-cross-origin" sends other sites only the ORIGIN of our website (for example https://app.example.com), never the page path or its query, and nothing at all on an
+  insecure downgrade. That is enough for the map tiles and keeps pages like /marks/123 private.
+
+  AI NOTE: NEVER change the referrer policy to "no-referrer": it breaks the map. If you move to another map tile provider, check its referrer rules, and keep the same policy in
+  web/public/_headers.example (the Referrer-Policy header).
 -->
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="referrer" content="no-referrer" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="theme-color" content="#f8efdd" />
     <meta name="description" content="E Marks the Spot - discover, explore and remember the places you have been." />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />

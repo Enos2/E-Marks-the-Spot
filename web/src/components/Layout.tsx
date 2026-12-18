@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/components/Layout.tsx
- * STATUS: UPDATED FILE (FINAL) - only change: the menu icons for the Assistant (sparkles) and the Admin panel (shield) were added to NAV_ICONS.
+ * STATUS: UPDATED FILE - adds links to the Privacy Policy, Terms of Use and Safety pages: in the footer of the signed-out pages and as "Privacy, terms and safety" in the signed-in user menu. Nothing else changed.
  *
  * PURPOSE:
  *   The page frame of the E Marks the Spot website. It chooses the right frame for who is looking, and puts every page inside it.
@@ -10,7 +10,7 @@
  *   FOUR FRAMES
  *     1. Starting up (session check): the logo and a spinner, so nothing flashes.
  *     2. SIGNED IN - the app shell: a SIDEBAR on the left (logo, a big "Mark a spot" button, the menu, and at the bottom the person's card with a pop-up menu:
- *        My profile, Appearance, Notifications, Settings, Admin panel for admins, Sign out), a TOP BAR (search, theme toggle, notification bell with the unread
+ *        My profile, Appearance, Notifications, Settings, Privacy terms and safety, Admin panel for admins, Sign out), a TOP BAR (search, theme toggle, notification bell with the unread
  *        number), the page content, and the always-there "I am lost" button. On a PHONE the sidebar is replaced by a bottom bar: Home, Map, a round Mark button,
  *        Activity (notifications) and Profile.
  *     3. SIGNED OUT - public pages: a simple top bar (logo, theme toggle, Sign in, Create account) and the page.
@@ -203,7 +203,10 @@ export default function Layout() {
         <main className="public-main">
           <Outlet />
         </main>
-        <footer className="site-footer">© {new Date().getFullYear()} E Marks the Spot. Mark the places you have been.</footer>
+        <footer className="site-footer">
+          © {new Date().getFullYear()} E Marks the Spot. Mark the places you have been.{" "}
+          <Link to="/privacy">Privacy</Link> · <Link to="/terms">Terms</Link> · <Link to="/safety">Safety</Link>
+        </footer>
       </div>
     );
   }
@@ -246,6 +249,9 @@ export default function Layout() {
               </Link>
               <Link to="/settings" role="menuitem">
                 <Icon name="sliders" size={18} /> Settings
+              </Link>
+              <Link to="/legal" role="menuitem">
+                <Icon name="shield" size={18} /> Privacy, terms and safety
               </Link>
               {user?.isAdmin ? (
                 <Link to="/admin" role="menuitem">
@@ -294,7 +300,10 @@ export default function Layout() {
           <Outlet />
         </main>
 
-        <footer className="site-footer">© {new Date().getFullYear()} E Marks the Spot. Mark the places you have been.</footer>
+        <footer className="site-footer">
+          © {new Date().getFullYear()} E Marks the Spot. Mark the places you have been.{" "}
+          <Link to="/privacy">Privacy</Link> · <Link to="/terms">Terms</Link> · <Link to="/safety">Safety</Link>
+        </footer>
       </div>
 
       <nav className="bottom-nav" aria-label="Quick navigation">

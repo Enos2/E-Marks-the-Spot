@@ -1,14 +1,14 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/components/admin/AdminShell.tsx
- * STATUS: UPDATED FILE - adds the "Businesses" section (needs the content.moderate permission).
+ * STATUS: UPDATED FILE - adds the "Community" section (support messages and invite codes; needs the reports.read permission).
  *
  * PURPOSE:
  *   The frame around every admin page: the title, the admin's own role, the bar of sections the admin may open, and a clear message when a role does not have access to a section.
  *
  * DETAILED EXPLANATION:
- *   - Sections: Dashboard, Users, Reports, Moderation, Businesses, Safety alerts, Payments, Operations, Audit log and Settings. A section appears in the bar only if the admin's role holds the permission
- *     that section needs (Settings is open to every admin; the panels inside it check their own permission).
+ *   - Sections: Dashboard, Users, Reports, Moderation, Businesses, Community, Safety alerts, Payments, Operations, Audit log and Settings. A section appears in the bar only if the admin's role holds the
+ *     permission that section needs (Settings is open to every admin; the panels inside it check their own permission).
  *   - If an admin opens a section address they have no permission for, the page says so instead of showing empty data.
  *   - The role badge shows the admin's role and rank. Rank decides whom they can manage: only people of LOWER rank.
  *   - Everything the admin does here is recorded in the audit log by the server.
@@ -27,6 +27,7 @@ const SECTIONS: Array<{ path: string; label: string; permission: string | null; 
   { path: "/admin/reports", label: "Reports", permission: "reports.read" },
   { path: "/admin/moderation", label: "Moderation", permission: "content.moderate" },
   { path: "/admin/businesses", label: "Businesses", permission: "content.moderate" },
+  { path: "/admin/community", label: "Community", permission: "reports.read" },
   { path: "/admin/safety", label: "Safety alerts", permission: "help.view" },
   { path: "/admin/payments", label: "Payments", permission: "system.manage" },
   { path: "/admin/operations", label: "Operations", permission: "system.manage" },

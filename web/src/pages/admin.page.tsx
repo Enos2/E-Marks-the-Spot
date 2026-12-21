@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/pages/admin.page.tsx
- * STATUS: UPDATED FILE - the Businesses page now also shows the queue of business pictures waiting for approval.
+ * STATUS: UPDATED FILE - adds the Community page (/admin/community: support messages and invite codes).
  *
  * PURPOSE:
  *   The pages of the admin panel (all under /admin). Only signed-in members with an admin role can open them.
@@ -13,6 +13,7 @@
  *     /admin/reports     Reports           (reports.read)       the queue of member reports
  *     /admin/moderation  Moderation        (content.moderate)   hide or remove marks, hunts and collections
  *     /admin/businesses  Businesses        (content.moderate)   review Places listings, listing periods, sponsor labels, and the business pictures waiting for approval
+ *     /admin/community   Community         (reports.read)       the support inbox and the invite codes of the closed beta
  *     /admin/safety      Safety alerts     (help.view)          review "I am lost" alerts
  *     /admin/payments    Payments          (system.manage)      Plus payments, reconcile, gift Plus
  *     /admin/operations  Operations        (system.manage)      email queue health and server errors
@@ -30,6 +31,7 @@ import AdminShell from "../components/admin/AdminShell";
 import Audit from "../components/admin/Audit";
 import BusinessImagesPanel from "../components/admin/BusinessImagesPanel";
 import BusinessPanel from "../components/admin/BusinessPanel";
+import CommunityPanel from "../components/admin/CommunityPanel";
 import Dashboard from "../components/admin/Dashboard";
 import Moderation from "../components/admin/Moderation";
 import OpsPanel from "../components/admin/OpsPanel";
@@ -80,6 +82,14 @@ function BusinessesPage() {
   );
 }
 
+function CommunityPage() {
+  return (
+    <AdminShell permission="reports.read">
+      <CommunityPanel />
+    </AdminShell>
+  );
+}
+
 function SafetyPage() {
   return (
     <AdminShell permission="help.view">
@@ -126,6 +136,7 @@ export const pages: PageEntry[] = [
   { route: { path: "/admin/reports", access: "admin", title: "Admin: Reports" }, Component: ReportsPage },
   { route: { path: "/admin/moderation", access: "admin", title: "Admin: Moderation" }, Component: ModerationPage },
   { route: { path: "/admin/businesses", access: "admin", title: "Admin: Businesses" }, Component: BusinessesPage },
+  { route: { path: "/admin/community", access: "admin", title: "Admin: Community" }, Component: CommunityPage },
   { route: { path: "/admin/safety", access: "admin", title: "Admin: Safety alerts" }, Component: SafetyPage },
   { route: { path: "/admin/payments", access: "admin", title: "Admin: Payments" }, Component: PaymentsPage },
   { route: { path: "/admin/operations", access: "admin", title: "Admin: Operations" }, Component: OperationsPage },

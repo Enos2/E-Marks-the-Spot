@@ -1,30 +1,32 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/pages/register.page.tsx
- * STATUS: UPDATED FILE - adds the required tick box "I agree to the Terms of Use and the Privacy Policy" (with links to both and the minimum age), checked before the account is created.
+ * STATUS: UPDATED FILE - when the server is invite-only (closed beta) the page asks for the invite code, and after the account is created the acceptance of the Terms is recorded on the server.
  *
  * PURPOSE:
  *   The Create-account page (/register) of the E Marks the Spot website.
  *
  * DETAILED EXPLANATION:
- *   - Collects email, username, display name, password and a confirmation.
- *   - validateRegister() repeats the server's simple rules (username pattern, 10+ character password, matching passwords) for instant feedback.
+ *   - Collects email, username, display name, password and a confirmation. During the closed beta it also asks for the INVITE CODE (the page asks the server whether one is needed).
+ *   - validate() repeats the server's simple rules (username pattern, 10+ character password, matching passwords) for instant feedback.
  *     The SERVER stays the real authority: it also rejects common or weak passwords and emails/usernames that are already taken.
+ *   - INVITE: the code is sent to the server first; if it is valid the server keeps it in a short-lived secure cookie and the sign-up request that follows carries it. A wrong code stops the sign-up
+ *     with a clear message. A used code cannot be used again.
+ *   - CONSENT: the person must tick that they meet the minimum age and agree to the Terms of Use and the Privacy Policy (both open in a new tab). Right after the account is created the acceptance
+ *     of the CURRENT version is recorded on the server (date and version).
  *   - After the account is created the visitor is signed in at once and a "verify your email" message is sent by the server in the background.
- *     The top bar then shows a reminder until the email is verified.
  *   - New accounts are private by default: nothing is shared until the person chooses to share it.
- *   - CONSENT: the person must tick that they meet the minimum age and agree to the Terms of Use and the Privacy Policy (both open in a new tab). The tick is checked in the browser; the server does not
- *     record the date of consent yet (a possible later improvement).
  *
- * CONNECTS TO: lib/auth.tsx (register), lib/api.ts (describeError), components/ui.tsx (Notice).
+ * CONNECTS TO: lib/auth.tsx (register), lib/api.ts (describeError), lib/launch-api.ts (invitesApi, legalApi), lib/legal-content.ts, components/ui.tsx (Notice).
  *
  * AI NOTE: Never log or store the password. Keep the client-side rules in sync with the server's zod schema in server/src/modules/auth/auth.ts.
  */
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Notice } from "../components/ui";
 import { describeError } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { invitesApi, legalApi } from "../lib/launch-api";
 import { LEGAL } from "../lib/legal-content";
 import type { PageRoute } from "../lib/page-registry";
 
@@ -54,6 +56,21 @@ export default function RegisterPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [agreed, setAgreed] = useState(false);
+  const [inviteRequired, setInviteRequired] = useState(false);
+  const [inviteCode, setInviteCode] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    invitesApi
+      .required()
+      .then((result) => {
+        if (!cancelled) setInviteRequired(result.required);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const update = (field: keyof Values, value: string) => setValues((prev) => ({ ...prev, [field]: value }));
 
@@ -65,18 +82,24 @@ export default function RegisterPage() {
       setError(problem);
       return;
     }
+    if (inviteRequired && inviteCode.trim().length === 0) {
+      setError("Sign-up is by invitation during the beta. Please enter your invite code.");
+      return;
+    }
     if (!agreed) {
       setError("Please tick the box to agree to the Terms of Use and the Privacy Policy.");
       return;
     }
     setBusy(true);
     try {
+      if (inviteRequired) await invitesApi.check(inviteCode.trim());
       await register({
         email: values.email.trim(),
         username: values.username.trim(),
         displayName: values.displayName.trim(),
         password: values.password,
       });
+      void legalApi.accept().catch(() => undefined);
       navigate("/", { replace: true });
     } catch (err) {
       setError(describeError(err));
@@ -92,6 +115,14 @@ export default function RegisterPage() {
 
       <form className="form" onSubmit={handleSubmit} noValidate>
         {error ? <Notice kind="error">{error}</Notice> : null}
+
+        {inviteRequired ? (
+          <div className="field">
+            <label htmlFor="invite">Invite code</label>
+            <input id="invite" type="text" autoComplete="off" autoCapitalize="characters" value={inviteCode} onChange={(e) => setInviteCode(e.target.value)} placeholder="EMTS-XXXX-XXXX" required />
+            <span className="hint">E Marks the Spot is in a closed beta. Use the code you were sent.</span>
+          </div>
+        ) : null}
 
         <div className="field">
           <label htmlFor="email">Email</label>

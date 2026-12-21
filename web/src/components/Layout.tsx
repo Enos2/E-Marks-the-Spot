@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/components/Layout.tsx
- * STATUS: UPDATED FILE - adds links to the Privacy Policy, Terms of Use and Safety pages: in the footer of the signed-out pages and as "Privacy, terms and safety" in the signed-in user menu. Nothing else changed.
+ * STATUS: UPDATED FILE - mounts the "We updated our Terms" window (ConsentBanner) for signed-in members, adds "Support" to the footers, and adds "Support" and "My data" to the user menu.
  *
  * PURPOSE:
  *   The page frame of the E Marks the Spot website. It chooses the right frame for who is looking, and puts every page inside it.
@@ -10,10 +10,10 @@
  *   FOUR FRAMES
  *     1. Starting up (session check): the logo and a spinner, so nothing flashes.
  *     2. SIGNED IN - the app shell: a SIDEBAR on the left (logo, a big "Mark a spot" button, the menu, and at the bottom the person's card with a pop-up menu:
- *        My profile, Appearance, Notifications, Settings, Privacy terms and safety, Admin panel for admins, Sign out), a TOP BAR (search, theme toggle, notification bell with the unread
- *        number), the page content, and the always-there "I am lost" button. On a PHONE the sidebar is replaced by a bottom bar: Home, Map, a round Mark button,
- *        Activity (notifications) and Profile.
- *     3. SIGNED OUT - public pages: a simple top bar (logo, theme toggle, Sign in, Create account) and the page.
+ *        My profile, Appearance, Notifications, Settings, Support, My data, Privacy terms and safety, Admin panel for admins, Sign out), a TOP BAR (search, theme toggle, notification bell with the
+ *        unread number), the page content, and the always-there "I am lost" button. On a PHONE the sidebar is replaced by a bottom bar: Home, Map, a round Mark button,
+ *        Activity (notifications) and Profile. If the member has not accepted the CURRENT Terms, a window asks them to (components/ConsentBanner.tsx).
+ *     3. SIGNED OUT - public pages: a simple top bar (logo, theme toggle, Sign in, Create account), the page and a footer with Privacy, Terms, Safety and Support links.
  *     4. SIGNED OUT - sign-in, register, forgot/reset password, verify email and 2FA setup: a split screen with the illustrated landscape and the logo on one
  *        side and the form on the other.
  *   MENU: built from the pages that declare a `nav` entry (lib/page-registry.ts); the "＋ Mark" entry is shown as the big button instead. Icons are chosen by
@@ -21,7 +21,7 @@
  *   TOP SEARCH: typing 2 or more letters and pressing Enter opens /explore?tab=search&q=... (the Explore page reads these).
  *   BANNERS: an announcement from the admin team (info / warning / critical) and, for members whose email is not verified, a reminder with "Resend email".
  *
- * CONNECTS TO: lib/page-registry.ts, lib/auth.tsx, lib/endpoints.ts, components/HelpButton.tsx, Logo.tsx, Icon.tsx, HeroArt.tsx, ThemeControls.tsx.
+ * CONNECTS TO: lib/page-registry.ts, lib/auth.tsx, lib/endpoints.ts, components/HelpButton.tsx, ConsentBanner.tsx, Logo.tsx, Icon.tsx, HeroArt.tsx, ThemeControls.tsx.
  *
  * AI NOTE: Keep Layout free of page-specific data fetching. Add menu items by giving a page a `nav` entry, not by editing this file (except NAV_ICONS).
  */
@@ -32,6 +32,7 @@ import { useAuth } from "../lib/auth";
 import { metaApi, usersApi } from "../lib/endpoints";
 import { useInterval } from "../lib/hooks";
 import { menuEntries } from "../lib/page-registry";
+import ConsentBanner from "./ConsentBanner";
 import HeroArt from "./HeroArt";
 import HelpButton from "./HelpButton";
 import Icon, { type IconName } from "./Icon";
@@ -205,7 +206,7 @@ export default function Layout() {
         </main>
         <footer className="site-footer">
           © {new Date().getFullYear()} E Marks the Spot. Mark the places you have been.{" "}
-          <Link to="/privacy">Privacy</Link> · <Link to="/terms">Terms</Link> · <Link to="/safety">Safety</Link>
+          <Link to="/privacy">Privacy</Link> · <Link to="/terms">Terms</Link> · <Link to="/safety">Safety</Link> · <Link to="/support">Support</Link>
         </footer>
       </div>
     );
@@ -249,6 +250,12 @@ export default function Layout() {
               </Link>
               <Link to="/settings" role="menuitem">
                 <Icon name="sliders" size={18} /> Settings
+              </Link>
+              <Link to="/support" role="menuitem">
+                <Icon name="bell" size={18} /> Support
+              </Link>
+              <Link to="/settings/my-data" role="menuitem">
+                <Icon name="folder" size={18} /> My data
               </Link>
               <Link to="/legal" role="menuitem">
                 <Icon name="shield" size={18} /> Privacy, terms and safety
@@ -302,7 +309,7 @@ export default function Layout() {
 
         <footer className="site-footer">
           © {new Date().getFullYear()} E Marks the Spot. Mark the places you have been.{" "}
-          <Link to="/privacy">Privacy</Link> · <Link to="/terms">Terms</Link> · <Link to="/safety">Safety</Link>
+          <Link to="/privacy">Privacy</Link> · <Link to="/terms">Terms</Link> · <Link to="/safety">Safety</Link> · <Link to="/support">Support</Link>
         </footer>
       </div>
 
@@ -332,6 +339,7 @@ export default function Layout() {
       </nav>
 
       <HelpButton />
+      <ConsentBanner />
     </div>
   );
 }

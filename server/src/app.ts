@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/src/app.ts
- * STATUS: UPDATED FILE - mounts the business pictures routes (/api/v1/business-images) and the moderators' picture queue (/api/v1/admin/business-images, before /admin). 24 route groups in total.
+ * STATUS: UPDATED FILE - adds the closed beta pieces: the invite gate in front of sign-up (betaGate), /api/v1/legal, /api/v1/invites, /api/v1/support, /api/v1/my-data and the admin routes for invites and support (before /admin).
  *
  * PURPOSE:
  *   Builds the Express application for E Marks the Spot: security layer, body parsing, request logging, health check, all module routes,
@@ -14,20 +14,22 @@
  *     3. JSON parsing        /api/v1/marks accepts up to 1 MB (a recorded trail can hold thousands of points); everything else 100 KB.
  *                            The 1 MB parser is registered FIRST for that path; once a body is parsed the 100 KB parser skips it.
  *     4. cookies, request logging (path only, never query strings; the secret in the M-Pesa callback path is replaced by [redacted]), /health
- *     5. the module routers (below), then notFoundHandler, errorCapture (records unexpected 5xx errors, scrubbed, then passes them on) and errorHandler LAST.
+ *     5. the invite gate for POST /api/v1/auth/register (only when BETA_INVITE_REQUIRED=true), then the module routers (below), then notFoundHandler, errorCapture and errorHandler LAST.
  *   ROUTE MAP (all under /api/v1):
- *     /auth, /users, /marks, /media, /social, /collections, /preferences, /feed, /insights, /suggest, /digest, /payments, /plus, /hunts, /help, /ai, /recommendations, /meta  (see FEATURE_NOTES.md)
- *     /business         Places: the business directory, owners' listings, reports, sponsored hunts
- *     /business-images  logos and photos of listings: public views, the owner's upload tools
- *     /admin/jobs, /admin/payments, /admin/ops, /admin/business, /admin/business-images   admin tools; ALL mounted BEFORE /admin so the more specific path matches first
- *     /admin            ranked admin tools (every route needs an admin role and a permission)
+ *     /auth, /users, /marks, /media, /social, /collections, /preferences, /feed, /insights, /suggest, /digest, /payments, /plus, /business, /business-images, /hunts, /help, /ai, /recommendations, /meta  (see FEATURE_NOTES.md)
+ *     /legal      the version of the Terms each member accepted
+ *     /invites    invite-only sign-up (public check)
+ *     /support    the support inbox (member side)
+ *     /my-data    download of the data the newer features store about the member
+ *     /admin/jobs, /admin/payments, /admin/ops, /admin/business, /admin/business-images, /admin/invites, /admin/support   admin tools; ALL mounted BEFORE /admin so the more specific path matches first
+ *     /admin      ranked admin tools (every route needs an admin role and a permission)
  *   GET /health and GET /api/v1 are public and reveal nothing sensitive.
  *
  * CONNECTS TO: every module router, middleware/security-middleware.ts, config/config.ts, lib/error-capture.ts.
  *
  * AI NOTE: Keep applySecurity() first and errorHandler last (errorCapture just before it). New modules are mounted ONLY in the ROUTE MOUNTS block. The 1 MB limit is
  *          deliberately limited to /api/v1/marks; do not raise the global limit. Uploads of files never go through this server (Cloudinary).
- *          Every /admin/<name> router must stay before /admin. Keep the callback-secret redaction in requestLogger.
+ *          Every /admin/<name> router must stay before /admin. Keep the callback-secret redaction in requestLogger. betaGate must stay BEFORE the auth router and AFTER cookieParser and the JSON parser.
  */
 import express, { type Application, type RequestHandler } from "express";
 import cookieParser from "cookie-parser";
@@ -56,13 +58,17 @@ import { feedRouter } from "./modules/feed/feed";
 import { helpRouter } from "./modules/help/help";
 import { huntsRouter } from "./modules/hunts/hunts";
 import { insightsRouter } from "./modules/insights/insights";
+import { adminInvitesRouter, betaGate, invitesRouter } from "./modules/invites/invites";
+import { legalRouter } from "./modules/legal/legal";
 import { marksRouter } from "./modules/marks/marks";
 import { mediaRouter } from "./modules/media/media";
+import { myDataRouter } from "./modules/mydata/mydata";
 import { paymentsRouter } from "./modules/payments/payments";
 import { plusRouter } from "./modules/plus/plus";
 import { preferencesRouter } from "./modules/preferences/preferences";
 import { recommendationsRouter } from "./modules/recommendations/recommendations";
 import { socialRouter } from "./modules/social/social";
+import { adminSupportRouter, supportRouter } from "./modules/support/support";
 import { suggestRouter } from "./modules/suggest/suggest";
 import { usersRouter } from "./modules/users/users";
 
@@ -110,6 +116,7 @@ export function createApp(): Application {
   // ---------------------------------------------------------------------
   // ROUTE MOUNTS - add new routers here, one line each.
   // ---------------------------------------------------------------------
+  app.post("/api/v1/auth/register", betaGate); // invite-only sign-up (only active when BETA_INVITE_REQUIRED=true); must stay before the auth router
   app.use("/api/v1/auth", authRouter);
   app.use("/api/v1/users", usersRouter);
   app.use("/api/v1/marks", marksRouter);
@@ -125,6 +132,10 @@ export function createApp(): Application {
   app.use("/api/v1/plus", plusRouter);
   app.use("/api/v1/business", businessRouter);
   app.use("/api/v1/business-images", businessImagesRouter);
+  app.use("/api/v1/legal", legalRouter);
+  app.use("/api/v1/invites", invitesRouter);
+  app.use("/api/v1/support", supportRouter);
+  app.use("/api/v1/my-data", myDataRouter);
   app.use("/api/v1/hunts", huntsRouter);
   app.use("/api/v1/help", helpRouter);
   app.use("/api/v1/ai", aiRouter);
@@ -134,6 +145,8 @@ export function createApp(): Application {
   app.use("/api/v1/admin/ops", adminOpsRouter); // must stay before /api/v1/admin
   app.use("/api/v1/admin/business", adminBusinessRouter); // must stay before /api/v1/admin
   app.use("/api/v1/admin/business-images", adminBusinessImagesRouter); // must stay before /api/v1/admin
+  app.use("/api/v1/admin/invites", adminInvitesRouter); // must stay before /api/v1/admin
+  app.use("/api/v1/admin/support", adminSupportRouter); // must stay before /api/v1/admin
   app.use("/api/v1/admin", adminRouter);
   app.use("/api/v1/meta", publicMetaRouter);
 

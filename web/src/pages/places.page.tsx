@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/pages/places.page.tsx
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE - listing cards now show the business logo (approved logos only, loaded with one extra public call after each page of results).
  *
  * PURPOSE:
  *   The Places page (/places): a directory of local businesses (food, places to stay, tours, guides, shops, transport) and the sponsored treasure hunts. Open to everyone, signed in or not.
@@ -9,12 +9,12 @@
  * DETAILED EXPLANATION:
  *   - SPONSORED HUNTS: a short list of open hunts that a local business sponsors, each clearly labelled "Sponsored by ...". They link to the hunt.
  *   - DIRECTORY: search by name or description, filter by category, and optionally "Near me" (the GPS is read only when you press the button, used for this search and never stored) with a distance of
- *     5, 10, 25 or 50 km. 12 results at a time with "Load more".
+ *     5, 10, 25 or 50 km. 12 results at a time with "Load more". Cards show the logo when the business has an approved one.
  *   - ORDER IS PLAIN: listings marked "Featured" come first (they carry a visible label), then the nearest first when you shared a location, otherwise A to Z. Nobody can pay to hide a label, and
  *     nothing records which places you look at.
  *   - "List your place" leads businesses to the management page (they need an account and a verified email).
  *
- * CONNECTS TO: lib/business-api.ts, lib/hooks.ts (getBrowserPosition), lib/format.ts (formatDistance), components/ui.tsx, lib/auth.tsx.
+ * CONNECTS TO: lib/business-api.ts, lib/business-images-api.ts, lib/hooks.ts (getBrowserPosition), lib/format.ts (formatDistance), components/ui.tsx, lib/auth.tsx.
  */
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
@@ -22,6 +22,7 @@ import { EmptyState, LoadMore, Notice, PageHeader, Spinner } from "../components
 import { describeError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { BUSINESS_CATEGORY_EMOJI, BUSINESS_CATEGORY_LABEL, businessApi, type BusinessCategory, type BusinessSummary } from "../lib/business-api";
+import { businessImagesApi } from "../lib/business-images-api";
 import { formatDistance } from "../lib/format";
 import { getBrowserPosition, useAsync } from "../lib/hooks";
 import type { PageRoute } from "../lib/page-registry";
@@ -44,6 +45,7 @@ export default function PlacesPage() {
   const [locError, setLocError] = useState<string | null>(null);
 
   const [items, setItems] = useState<BusinessSummary[]>([]);
+  const [logos, setLogos] = useState<Record<string, string>>({});
   const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +63,12 @@ export default function PlacesPage() {
       setItems((previous) => (offset > 0 ? [...previous, ...page.items] : page.items));
       setMore(page.hasMore);
       setError(null);
+      if (page.items.length > 0) {
+        businessImagesApi
+          .logos(page.items.map((i) => i.id))
+          .then((result) => setLogos((previous) => ({ ...previous, ...result.logos })))
+          .catch(() => undefined);
+      }
     } catch (err) {
       setError(describeError(err));
     } finally {
@@ -171,9 +179,12 @@ export default function PlacesPage() {
         {items.map((b) => (
           <Link to={`/places/${b.slug}`} className="card stack" key={b.id}>
             <div className="spread">
-              <strong>
-                {BUSINESS_CATEGORY_EMOJI[b.category]} {b.name}
-              </strong>
+              <span className="row" style={{ flexWrap: "nowrap" }}>
+                {logos[b.id] ? <img src={logos[b.id]} alt="" width={44} height={44} loading="lazy" style={{ borderRadius: 10, objectFit: "cover", flex: "none" }} /> : null}
+                <strong>
+                  {BUSINESS_CATEGORY_EMOJI[b.category]} {b.name}
+                </strong>
+              </span>
               {b.featured ? <span className="badge">Featured</span> : null}
             </div>
             <span className="muted small">

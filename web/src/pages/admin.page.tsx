@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/pages/admin.page.tsx
- * STATUS: UPDATED FILE - adds the Businesses page (/admin/businesses).
+ * STATUS: UPDATED FILE - the Businesses page now also shows the queue of business pictures waiting for approval.
  *
  * PURPOSE:
  *   The pages of the admin panel (all under /admin). Only signed-in members with an admin role can open them.
@@ -12,7 +12,7 @@
  *     /admin/users       Users             (users.read)         find and manage members
  *     /admin/reports     Reports           (reports.read)       the queue of member reports
  *     /admin/moderation  Moderation        (content.moderate)   hide or remove marks, hunts and collections
- *     /admin/businesses  Businesses        (content.moderate)   review Places listings, listing periods, sponsor labels
+ *     /admin/businesses  Businesses        (content.moderate)   review Places listings, listing periods, sponsor labels, and the business pictures waiting for approval
  *     /admin/safety      Safety alerts     (help.view)          review "I am lost" alerts
  *     /admin/payments    Payments          (system.manage)      Plus payments, reconcile, gift Plus
  *     /admin/operations  Operations        (system.manage)      email queue health and server errors
@@ -28,6 +28,7 @@
 import AdminSettings from "../components/admin/AdminSettings";
 import AdminShell from "../components/admin/AdminShell";
 import Audit from "../components/admin/Audit";
+import BusinessImagesPanel from "../components/admin/BusinessImagesPanel";
 import BusinessPanel from "../components/admin/BusinessPanel";
 import Dashboard from "../components/admin/Dashboard";
 import Moderation from "../components/admin/Moderation";
@@ -74,6 +75,7 @@ function BusinessesPage() {
   return (
     <AdminShell permission="content.moderate">
       <BusinessPanel />
+      <BusinessImagesPanel />
     </AdminShell>
   );
 }

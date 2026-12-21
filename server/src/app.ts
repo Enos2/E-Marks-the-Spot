@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/src/app.ts
- * STATUS: UPDATED FILE - mounts Places (/api/v1/business) and the moderators' business tools (/api/v1/admin/business, before /admin). 22 route groups in total.
+ * STATUS: UPDATED FILE - mounts the business pictures routes (/api/v1/business-images) and the moderators' picture queue (/api/v1/admin/business-images, before /admin). 24 route groups in total.
  *
  * PURPOSE:
  *   Builds the Express application for E Marks the Spot: security layer, body parsing, request logging, health check, all module routes,
@@ -16,37 +16,18 @@
  *     4. cookies, request logging (path only, never query strings; the secret in the M-Pesa callback path is replaced by [redacted]), /health
  *     5. the module routers (below), then notFoundHandler, errorCapture (records unexpected 5xx errors, scrubbed, then passes them on) and errorHandler LAST.
  *   ROUTE MAP (all under /api/v1):
- *     /auth             sign-up, sign-in, tokens, 2FA, email verification, password reset
- *     /users            profile, privacy, notifications, push tokens, devices, emergency contacts, helper mode, data export, account deletion
- *     /marks            create/edit/delete marks, trails, nearby, map, search, share links, stats
- *     /media            signed photo uploads, avatars
- *     /social           likes, comments, reshares, follows, blocks, reports, home feed
- *     /collections      named lists of marks (private / friends / public) and the moderators' collection tools (/collections/admin)
- *     /preferences      theme on the account and notification switches
- *     /feed             E-Rank content ranking: home, following, trending, ranked search, impression counters, "show less" choices, learned interests and picks
- *     /insights         creator insights: how the member's own marks perform (counts only)
- *     /suggest          search typeahead and "did you mean"
- *     /digest           the opt-in weekly email summary (settings, sample, one-click unsubscribe)
- *     /payments         Plus: plans, my status, M-Pesa checkout, progress, Safaricom's callback, simulated purchase (development only)
- *     /plus             features that come with Plus (extended insights)
+ *     /auth, /users, /marks, /media, /social, /collections, /preferences, /feed, /insights, /suggest, /digest, /payments, /plus, /hunts, /help, /ai, /recommendations, /meta  (see FEATURE_NOTES.md)
  *     /business         Places: the business directory, owners' listings, reports, sponsored hunts
- *     /hunts            treasure hunts, checkpoints, play, leaderboard, chat
- *     /help             the "I am lost" alert system
- *     /ai               AI assistant features
- *     /recommendations  for-you, trending, places, people, hunts
- *     /admin/jobs       background jobs: status, history, "Run now" (system.manage); mounted BEFORE /admin
- *     /admin/payments   payments summary, list, reconcile, gift Plus (system.manage); mounted BEFORE /admin
- *     /admin/ops        email queue health and the error tracker (system.manage); mounted BEFORE /admin
- *     /admin/business   review listings, listing periods, featuring, suspending, sponsor labels (content.moderate); mounted BEFORE /admin
+ *     /business-images  logos and photos of listings: public views, the owner's upload tools
+ *     /admin/jobs, /admin/payments, /admin/ops, /admin/business, /admin/business-images   admin tools; ALL mounted BEFORE /admin so the more specific path matches first
  *     /admin            ranked admin tools (every route needs an admin role and a permission)
- *     /meta             public announcement banner and feature flags
  *   GET /health and GET /api/v1 are public and reveal nothing sensitive.
  *
  * CONNECTS TO: every module router, middleware/security-middleware.ts, config/config.ts, lib/error-capture.ts.
  *
  * AI NOTE: Keep applySecurity() first and errorHandler last (errorCapture just before it). New modules are mounted ONLY in the ROUTE MOUNTS block. The 1 MB limit is
  *          deliberately limited to /api/v1/marks; do not raise the global limit. Uploads of files never go through this server (Cloudinary).
- *          Every /admin/<name> router must stay before /admin so the more specific path matches first. Keep the callback-secret redaction in requestLogger.
+ *          Every /admin/<name> router must stay before /admin. Keep the callback-secret redaction in requestLogger.
  */
 import express, { type Application, type RequestHandler } from "express";
 import cookieParser from "cookie-parser";
@@ -68,6 +49,7 @@ import { adminPaymentsRouter } from "./modules/admin/admin-payments";
 import { aiRouter } from "./modules/ai/ai";
 import { authRouter } from "./modules/auth/auth";
 import { businessRouter } from "./modules/business/business";
+import { adminBusinessImagesRouter, businessImagesRouter } from "./modules/business/business-images";
 import { collectionsRouter } from "./modules/collections/collections";
 import { digestRouter } from "./modules/digest/digest";
 import { feedRouter } from "./modules/feed/feed";
@@ -142,6 +124,7 @@ export function createApp(): Application {
   app.use("/api/v1/payments", paymentsRouter);
   app.use("/api/v1/plus", plusRouter);
   app.use("/api/v1/business", businessRouter);
+  app.use("/api/v1/business-images", businessImagesRouter);
   app.use("/api/v1/hunts", huntsRouter);
   app.use("/api/v1/help", helpRouter);
   app.use("/api/v1/ai", aiRouter);
@@ -150,6 +133,7 @@ export function createApp(): Application {
   app.use("/api/v1/admin/payments", adminPaymentsRouter); // must stay before /api/v1/admin
   app.use("/api/v1/admin/ops", adminOpsRouter); // must stay before /api/v1/admin
   app.use("/api/v1/admin/business", adminBusinessRouter); // must stay before /api/v1/admin
+  app.use("/api/v1/admin/business-images", adminBusinessImagesRouter); // must stay before /api/v1/admin
   app.use("/api/v1/admin", adminRouter);
   app.use("/api/v1/meta", publicMetaRouter);
 

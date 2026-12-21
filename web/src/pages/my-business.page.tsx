@@ -1,25 +1,27 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/pages/my-business.page.tsx
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE - each non-suspended listing now has a "Logo and photos" section (components/BusinessImageManager.tsx).
  *
  * PURPOSE:
- *   The "My places" page (/business/manage): create and manage listings for your business, see their review status, and ask for a "Sponsored by" label on your open hunts.
+ *   The "My places" page (/business/manage): create and manage listings for your business, see their review status, upload a logo and photos, and ask for a "Sponsored by" label on your open hunts.
  *
  * DETAILED EXPLANATION:
  *   - LIST: your listings (up to 3) with a status chip: Waiting for review, Live (with the date the listing period ends), Needs changes (with the moderator's note, edit and save to resubmit) or
  *     Suspended (with the reason; contact the team).
  *   - FORM: name, kind, description, address, opening hours, phone, website and the map point. "Use my current location" reads the GPS only when you press it and fills the point (stand at the
  *     business); you can also type the coordinates. The point is PUBLIC (customers use it for directions).
+ *   - PICTURES: a logo and up to 4 photos per listing. A moderator checks each picture before the public sees it; the status of each is shown.
  *   - HOW IT WORKS: submitting is free. A moderator reviews the listing and, when approved, sets how long it is listed. Changing the name, kind, description, website, phone or location of a live listing
  *     sends it back for review; address and opening hours can be changed freely.
  *   - SPONSORED HUNTS (only for a live listing): choose one of your OPEN hunts and a short message; a moderator approves the label. Requests and their status are listed; you can withdraw one.
  *   - Your listing is never mixed into feeds, and nobody can pay to hide the "Featured" or "Sponsored" labels.
  *
- * CONNECTS TO: lib/business-api.ts, lib/hooks.ts (getBrowserPosition), lib/format.ts, components/ui.tsx.
+ * CONNECTS TO: lib/business-api.ts, components/BusinessImageManager.tsx, lib/hooks.ts (getBrowserPosition), lib/format.ts, components/ui.tsx.
  */
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
+import BusinessImageManager from "../components/BusinessImageManager";
 import { EmptyState, Notice, PageHeader, Spinner } from "../components/ui";
 import { describeError } from "../lib/api";
 import {
@@ -254,8 +256,8 @@ export default function MyBusinessPage() {
         <h2>How listing works</h2>
         <p className="muted" style={{ margin: 0 }}>
           Submitting is free. A moderator checks the listing and, when approved, sets how long it stays listed (the team will contact you about the listing period). Changing the name, kind,
-          description, website, phone or location of a live listing sends it back for review; address and opening hours can be changed freely. Your listing is shown only in Places, never in
-          feeds, and nobody can pay to hide the "Featured" or "Sponsored" labels. Nothing records who looks at your listing.
+          description, website, phone or location of a live listing sends it back for review; address and opening hours can be changed freely. You can add a logo and up to 4 photos, which a moderator
+          checks before the public sees them. Your listing is shown only in Places, never in feeds, and nobody can pay to hide the "Featured" or "Sponsored" labels. Nothing records who looks at your listing.
         </p>
       </div>
 
@@ -360,6 +362,7 @@ export default function MyBusinessPage() {
             </div>
           </div>
           {b.reviewNote && (b.status === "rejected" || b.status === "suspended") ? <Notice kind="warn">Moderator's note: {b.reviewNote}</Notice> : null}
+          {b.status !== "suspended" ? <BusinessImageManager businessId={b.id} businessName={b.name} /> : null}
           {b.status === "approved" && b.listedUntil && new Date(b.listedUntil).getTime() > Date.now() ? <Sponsorships business={b} /> : null}
         </div>
       ))}

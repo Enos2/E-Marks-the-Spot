@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/pages/hunt-detail.page.tsx
- * STATUS: NEW FILE
+ * STATUS: UPDATED FILE - shows the "Sponsored by <business>" label (components/SponsorBanner.tsx) under the title when an approved, live sponsor exists. Nothing else changed.
  *
  * PURPOSE:
  *   The page of one treasure hunt (/hunts/:id). It shows the right things for who is looking: a visitor, a player, an organiser or the creator.
@@ -16,10 +16,11 @@
  *     CHECKPOINTS   (creator and organisers) the checkpoints and, for the creator before the start, the editor with AI ideas.
  *     PLAYERS       the list and, for organisers, invitations, approvals, announcements and the join code.
  *     CHAT          the group chat.     LEADERBOARD   points ranking.
+ *   SPONSOR: when a local business sponsors the hunt (approved by a moderator, listing live), a "Sponsored by ..." card appears under the title for everybody. It is always labelled.
  *   LIFE CYCLE (creator): draft -> Start hunt (needs at least one checkpoint; players are notified) -> live -> End hunt (final results) .
  *   Starting and ending ask for confirmation. Deleting a hunt hides it from everyone.
  *
- * CONNECTS TO: components/hunts/* (HuntForm, PlayPanel, CheckpointsEditor, MembersPanel, ChatPanel, Leaderboard), components/MapView.tsx, lib/endpoints.ts (huntsApi).
+ * CONNECTS TO: components/hunts/* (HuntForm, PlayPanel, CheckpointsEditor, MembersPanel, ChatPanel, Leaderboard), components/SponsorBanner.tsx, components/MapView.tsx, lib/endpoints.ts (huntsApi).
  *
  * AI NOTE: The server decides every permission. The tabs only hide what a person cannot use.
  */
@@ -32,6 +33,7 @@ import Leaderboard from "../components/hunts/Leaderboard";
 import MembersPanel from "../components/hunts/MembersPanel";
 import PlayPanel from "../components/hunts/PlayPanel";
 import MapView from "../components/MapView";
+import SponsorBanner from "../components/SponsorBanner";
 import { EmptyState, Modal, Notice, PageHeader, Spinner, Tabs } from "../components/ui";
 import { describeError } from "../lib/api";
 import { huntsApi, type HuntSummary } from "../lib/endpoints";
@@ -145,6 +147,7 @@ export default function HuntDetailPage() {
         title={hunt.title}
         subtitle={`${statusLabel} · ${hunt.visibility === "open" ? "Open to everyone" : "Invite only"} · by ${hunt.owner.displayName}`}
       />
+      <SponsorBanner huntId={hunt.id} />
       {message ? <Notice kind="info">{message}</Notice> : null}
 
       {!isMember ? (

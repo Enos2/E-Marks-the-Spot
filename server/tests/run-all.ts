@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/tests/run-all.ts
- * STATUS: UPDATED FILE - adds the operations alert tests (unit and database).
+ * STATUS: UPDATED FILE - adds the business pictures database tests.
  *
  * PURPOSE:
  *   The single entry point that runs every automated test of the server.
@@ -37,6 +37,7 @@ import "./db/payments.test";
 import "./db/reliability.test";
 import "./db/business.test";
 import "./db/alerts.test";
+import "./db/business-images.test";
 
 after(async () => {
   await closePool();

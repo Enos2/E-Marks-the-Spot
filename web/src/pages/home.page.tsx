@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/pages/home.page.tsx
- * STATUS: UPDATED FILE (E-Rank v2) - shows the "What do you enjoy?" card to new members, and reloads the feed after they answer.
+ * STATUS: UPDATED FILE - shows the "Getting started" checklist (components/GettingStarted.tsx) to members who still have steps to do.
  *
  * PURPOSE:
  *   The Home page (/) of the E Marks the Spot website. Visitors see the landing page; members see their personal dashboard.
@@ -11,6 +11,7 @@
  *   strip (Discover amazing places, Mark your memories, Join hunts and win rewards, Get help in emergencies, Be part of a thriving community) and six feature cards.
  *   DASHBOARD (signed in):
  *     - Hero banner with a greeting and the buttons "Mark a spot" and "Start exploring".
+ *     - "Getting started" checklist (until the required steps are done or the member hides it): verify email, first mark, emergency contact, follow someone, interests, profile.
  *     - "What do you enjoy?" card (only for a new member who has not answered or skipped): picks make the feed useful from the first day.
  *     - LIVE MAP panel: pins for the trending and picked marks (marks with a hidden location are never drawn as exact pins). "Use my location" centres the map and
  *       also feeds the member's ROUGH location (about 1 km) to the ranking, which then favours places near them. The GPS is read only when pressed and is not stored.
@@ -19,13 +20,14 @@
  *     - Treasure hunt promo card, "On this day" memories, explorers to follow and hunts you may like.
  *   The page registers itself in the menu as "Home".
  *
- * CONNECTS TO: lib/feed-api.ts, lib/endpoints.ts (marksApi, recommendationsApi, huntsApi), components/MapView.tsx, FeedMarkCard.tsx, InterestPicker.tsx, HeroArt.tsx, Icon.tsx, ui.tsx.
+ * CONNECTS TO: lib/feed-api.ts, lib/endpoints.ts (marksApi, recommendationsApi, huntsApi), components/MapView.tsx, FeedMarkCard.tsx, InterestPicker.tsx, GettingStarted.tsx, HeroArt.tsx, Icon.tsx, ui.tsx.
  *
  * AI NOTE: Links go to /marks/new, /explore, /hunts, /marks/:id, /hunts/:id, /u/:username and /settings/feed.
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import FeedMarkCard from "../components/FeedMarkCard";
+import GettingStarted from "../components/GettingStarted";
 import HeroArt from "../components/HeroArt";
 import Icon, { type IconName } from "../components/Icon";
 import InterestPicker from "../components/InterestPicker";
@@ -192,6 +194,7 @@ function Dashboard() {
         </Link>
       </HeroBanner>
 
+      <GettingStarted />
       <InterestPicker mode="prompt" onSaved={() => void loadFeed()} />
 
       {locationError ? <Notice kind="warn">{locationError}</Notice> : null}

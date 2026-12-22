@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/src/app.ts
- * STATUS: UPDATED FILE - adds the closed beta pieces: the invite gate in front of sign-up (betaGate), /api/v1/legal, /api/v1/invites, /api/v1/support, /api/v1/my-data and the admin routes for invites and support (before /admin).
+ * STATUS: UPDATED FILE - mounts the Getting started checklist (/api/v1/onboarding) and the Beta health numbers for admins (/api/v1/admin/beta, before /admin).
  *
  * PURPOSE:
  *   Builds the Express application for E Marks the Spot: security layer, body parsing, request logging, health check, all module routes,
@@ -17,11 +17,9 @@
  *     5. the invite gate for POST /api/v1/auth/register (only when BETA_INVITE_REQUIRED=true), then the module routers (below), then notFoundHandler, errorCapture and errorHandler LAST.
  *   ROUTE MAP (all under /api/v1):
  *     /auth, /users, /marks, /media, /social, /collections, /preferences, /feed, /insights, /suggest, /digest, /payments, /plus, /business, /business-images, /hunts, /help, /ai, /recommendations, /meta  (see FEATURE_NOTES.md)
- *     /legal      the version of the Terms each member accepted
- *     /invites    invite-only sign-up (public check)
- *     /support    the support inbox (member side)
- *     /my-data    download of the data the newer features store about the member
- *     /admin/jobs, /admin/payments, /admin/ops, /admin/business, /admin/business-images, /admin/invites, /admin/support   admin tools; ALL mounted BEFORE /admin so the more specific path matches first
+ *     /legal, /invites, /support, /my-data   closed beta and member care (see RECENT_ADDITIONS.md)
+ *     /onboarding   the Getting started checklist of the signed-in member
+ *     /admin/jobs, /admin/payments, /admin/ops, /admin/business, /admin/business-images, /admin/invites, /admin/support, /admin/beta   admin tools; ALL mounted BEFORE /admin so the more specific path matches first
  *     /admin      ranked admin tools (every route needs an admin role and a permission)
  *   GET /health and GET /api/v1 are public and reveal nothing sensitive.
  *
@@ -63,6 +61,7 @@ import { legalRouter } from "./modules/legal/legal";
 import { marksRouter } from "./modules/marks/marks";
 import { mediaRouter } from "./modules/media/media";
 import { myDataRouter } from "./modules/mydata/mydata";
+import { adminBetaRouter, onboardingRouter } from "./modules/onboarding/onboarding";
 import { paymentsRouter } from "./modules/payments/payments";
 import { plusRouter } from "./modules/plus/plus";
 import { preferencesRouter } from "./modules/preferences/preferences";
@@ -136,6 +135,7 @@ export function createApp(): Application {
   app.use("/api/v1/invites", invitesRouter);
   app.use("/api/v1/support", supportRouter);
   app.use("/api/v1/my-data", myDataRouter);
+  app.use("/api/v1/onboarding", onboardingRouter);
   app.use("/api/v1/hunts", huntsRouter);
   app.use("/api/v1/help", helpRouter);
   app.use("/api/v1/ai", aiRouter);
@@ -147,6 +147,7 @@ export function createApp(): Application {
   app.use("/api/v1/admin/business-images", adminBusinessImagesRouter); // must stay before /api/v1/admin
   app.use("/api/v1/admin/invites", adminInvitesRouter); // must stay before /api/v1/admin
   app.use("/api/v1/admin/support", adminSupportRouter); // must stay before /api/v1/admin
+  app.use("/api/v1/admin/beta", adminBetaRouter); // must stay before /api/v1/admin
   app.use("/api/v1/admin", adminRouter);
   app.use("/api/v1/meta", publicMetaRouter);
 

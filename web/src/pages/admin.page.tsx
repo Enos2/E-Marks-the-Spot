@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/pages/admin.page.tsx
- * STATUS: UPDATED FILE - adds the Community page (/admin/community: support messages and invite codes).
+ * STATUS: UPDATED FILE - the Community page now starts with the "Beta health" numbers.
  *
  * PURPOSE:
  *   The pages of the admin panel (all under /admin). Only signed-in members with an admin role can open them.
@@ -13,7 +13,7 @@
  *     /admin/reports     Reports           (reports.read)       the queue of member reports
  *     /admin/moderation  Moderation        (content.moderate)   hide or remove marks, hunts and collections
  *     /admin/businesses  Businesses        (content.moderate)   review Places listings, listing periods, sponsor labels, and the business pictures waiting for approval
- *     /admin/community   Community         (reports.read)       the support inbox and the invite codes of the closed beta
+ *     /admin/community   Community         (reports.read)       Beta health numbers, the support inbox and the invite codes of the closed beta
  *     /admin/safety      Safety alerts     (help.view)          review "I am lost" alerts
  *     /admin/payments    Payments          (system.manage)      Plus payments, reconcile, gift Plus
  *     /admin/operations  Operations        (system.manage)      email queue health and server errors
@@ -29,6 +29,7 @@
 import AdminSettings from "../components/admin/AdminSettings";
 import AdminShell from "../components/admin/AdminShell";
 import Audit from "../components/admin/Audit";
+import BetaHealth from "../components/admin/BetaHealth";
 import BusinessImagesPanel from "../components/admin/BusinessImagesPanel";
 import BusinessPanel from "../components/admin/BusinessPanel";
 import CommunityPanel from "../components/admin/CommunityPanel";
@@ -85,6 +86,7 @@ function BusinessesPage() {
 function CommunityPage() {
   return (
     <AdminShell permission="reports.read">
+      <BetaHealth />
       <CommunityPanel />
     </AdminShell>
   );

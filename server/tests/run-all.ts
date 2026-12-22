@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/tests/run-all.ts
- * STATUS: UPDATED FILE - adds the invite code tests (unit) and the closed beta database tests (consent, invites, support, my data, payment retention).
+ * STATUS: UPDATED FILE - adds the getting started and beta health database tests.
  *
  * PURPOSE:
  *   The single entry point that runs every automated test of the server.
@@ -40,6 +40,7 @@ import "./db/business.test";
 import "./db/alerts.test";
 import "./db/business-images.test";
 import "./db/launch.test";
+import "./db/onboarding.test";
 
 after(async () => {
   await closePool();

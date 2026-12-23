@@ -1,0 +1,86 @@
+﻿E Marks the Spot: verification report
+Date: 2026-12-23 18:51:00
+Node: v26.13.1
+npm: 12.2.3
+Git commit: 3838200
+Options: WithDatabase=False Smoke=False
+
+==== Server typecheck : FAIL (5.6 s) ====
+npm notice run emarksthespot-server@0.1.0 typecheck
+npm notice run tsc --noEmit
+src/modules/mydata/mydata.ts(60,39): error TS2345: Argument of type '(t: { id: string; }) => { messages: QueryResultRow[]; id: string; }' is not assignable to parameter of type '(value: QueryResultRow, index: number, array: QueryResultRow[]) => { messages: QueryResultRow[]; id: string; }'.
+  Types of parameters 't' and 'value' are incompatible.
+    Property 'id' is missing in type 'QueryResultRow' but required in type '{ id: string; }'.
+src/modules/mydata/mydata.ts(60,102): error TS2769: No overload matches this call.
+  Overload 1 of 2, '(predicate: (value: QueryResultRow, index: number, array: QueryResultRow[]) => value is QueryResultRow, thisArg?: any): QueryResultRow[]', gave the following error.
+    Argument of type '(m: { ticket_id: string; }) => boolean' is not assignable to parameter of type '(value: QueryResultRow, index: number, array: QueryResultRow[]) => value is QueryResultRow'.
+      Types of parameters 'm' and 'value' are incompatible.
+        Property 'ticket_id' is missing in type 'QueryResultRow' but required in type '{ ticket_id: string; }'.
+  Overload 2 of 2, '(predicate: (value: QueryResultRow, index: number, array: QueryResultRow[]) => unknown, thisArg?: any): QueryResultRow[]', gave the following error.
+    Argument of type '(m: { ticket_id: string; }) => boolean' is not assignable to parameter of type '(value: QueryResultRow, index: number, array: QueryResultRow[]) => unknown'.
+      Types of parameters 'm' and 'value' are incompatible.
+        Property 'ticket_id' is missing in type 'QueryResultRow' but required in type '{ ticket_id: string; }'.
+src/modules/mydata/mydata.ts(61,39): error TS2345: Argument of type '(c: { id: string; }) => { markIds: string[]; id: string; }' is not assignable to parameter of type '(value: QueryResultRow, index: number, array: QueryResultRow[]) => { markIds: string[]; id: string; }'.
+  Types of parameters 'c' and 'value' are incompatible.
+    Property 'id' is missing in type 'QueryResultRow' but required in type '{ id: string; }'.
+src/modules/mydata/mydata.ts(61,108): error TS2769: No overload matches this call.
+  Overload 1 of 2, '(predicate: (value: QueryResultRow, index: number, array: QueryResultRow[]) => value is QueryResultRow, thisArg?: any): QueryResultRow[]', gave the following error.
+    Argument of type '(m: { collection_id: string; }) => boolean' is not assignable to parameter of type '(value: QueryResultRow, index: number, array: QueryResultRow[]) => value is QueryResultRow'.
+      Types of parameters 'm' and 'value' are incompatible.
+        Property 'collection_id' is missing in type 'QueryResultRow' but required in type '{ collection_id: string; }'.
+  Overload 2 of 2, '(predicate: (value: QueryResultRow, index: number, array: QueryResultRow[]) => unknown, thisArg?: any): QueryResultRow[]', gave the following error.
+    Argument of type '(m: { collection_id: string; }) => boolean' is not assignable to parameter of type '(value: QueryResultRow, index: number, array: QueryResultRow[]) => unknown'.
+      Types of parameters 'm' and 'value' are incompatible.
+        Property 'collection_id' is missing in type 'QueryResultRow' but required in type '{ collection_id: string; }'.
+src/modules/mydata/mydata.ts(61,172): error TS2345: Argument of type '(m: { mark_id: string; }) => string' is not assignable to parameter of type '(value: QueryResultRow, index: number, array: QueryResultRow[]) => string'.
+  Types of parameters 'm' and 'value' are incompatible.
+    Property 'mark_id' is missing in type 'QueryResultRow' but required in type '{ mark_id: string; }'.
+
+==== Web typecheck : PASS (9.5 s) ====
+npm notice run emarksthespot-web@0.1.0 typecheck
+npm notice run tsc --noEmit
+
+==== Server unit tests : FAIL (7.2 s) ====
+npm notice run emarksthespot-server@0.1.0 npx
+npm notice run ^"tsx^" tests/run-all.ts
+node:internal/test_runner/harness:124
+      throw err;
+      ^
+
+Error: Transform failed with 1 error:
+C:\Users\Enos Omenda\e-marks-the-spot\server\tests\db\business-images.test.ts:87:85: ERROR: "await" can only be used inside an "async" function
+    at failureErrorWithLog (C:\Users\Enos Omenda\E-Marks-the-Spot\server\node_modules\esbuild\lib\main.js:1752:15)
+    at C:\Users\Enos Omenda\E-Marks-the-Spot\server\node_modules\esbuild\lib\main.js:1019:50
+    at responseCallbacks.<computed> (C:\Users\Enos Omenda\E-Marks-the-Spot\server\node_modules\esbuild\lib\main.js:886:9)
+    at handleIncomingPacket (C:\Users\Enos Omenda\E-Marks-the-Spot\server\node_modules\esbuild\lib\main.js:941:12)
+    at Socket.readFromStdout (C:\Users\Enos Omenda\E-Marks-the-Spot\server\node_modules\esbuild\lib\main.js:864:7)
+    at Socket.emit (node:events:514:20)
+    at addChunk (node:internal/streams/readable:605:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+    at Readable.push (node:internal/streams/readable:436:5)
+    at Pipe.onStreamRead (node:internal/stream_base_commons:194:23) {
+  name: 'TransformError'
+}
+
+Node.js v26.13.1
+
+==== Doctor (settings and database health) : PASS (11.1 s) ====
+See https://www.postgresql.org/docs/current/libpq-ssl.html for libpq SSL mode definitions.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[WARN] Connected (ping 6856 ms): slow; the first request after idle time can be slow on free Neon
+[ok]   Extension postgis is enabled
+[ok]   Extension citext is enabled
+[ok]   Extension pg_trgm is enabled
+[ok]   All 15 migrations are applied
+[WARN] No active super admin yet. Run: npm run seed:admin
+[info] 1 member account(s) in the database
+[info] 0 Plus member(s), 0 payment(s) waiting
+
+Summary: 10 ok, 3 warning(s), 0 failure(s).
+
+==== SUMMARY ====
+FAIL   Server typecheck  (5.6 s)
+PASS   Web typecheck  (9.5 s)
+FAIL   Server unit tests  (7.2 s)
+PASS   Doctor (settings and database health)  (11.1 s)
+RESULT: 2 step(s) failed.

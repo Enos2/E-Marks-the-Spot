@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/src/app.ts
- * STATUS: UPDATED FILE - mounts the Getting started checklist (/api/v1/onboarding) and the Beta health numbers for admins (/api/v1/admin/beta, before /admin).
+ * STATUS: UPDATED FILE - mounts /api/v1/client-errors (crash reports from the website).
  *
  * PURPOSE:
  *   Builds the Express application for E Marks the Spot: security layer, body parsing, request logging, health check, all module routes,
@@ -17,8 +17,8 @@
  *     5. the invite gate for POST /api/v1/auth/register (only when BETA_INVITE_REQUIRED=true), then the module routers (below), then notFoundHandler, errorCapture and errorHandler LAST.
  *   ROUTE MAP (all under /api/v1):
  *     /auth, /users, /marks, /media, /social, /collections, /preferences, /feed, /insights, /suggest, /digest, /payments, /plus, /business, /business-images, /hunts, /help, /ai, /recommendations, /meta  (see FEATURE_NOTES.md)
- *     /legal, /invites, /support, /my-data   closed beta and member care (see RECENT_ADDITIONS.md)
- *     /onboarding   the Getting started checklist of the signed-in member
+ *     /legal, /invites, /support, /my-data, /onboarding   closed beta and member care (see RECENT_ADDITIONS.md)
+ *     /client-errors   crash reports from the website (public, rate limited, personal data removed)
  *     /admin/jobs, /admin/payments, /admin/ops, /admin/business, /admin/business-images, /admin/invites, /admin/support, /admin/beta   admin tools; ALL mounted BEFORE /admin so the more specific path matches first
  *     /admin      ranked admin tools (every route needs an admin role and a permission)
  *   GET /health and GET /api/v1 are public and reveal nothing sensitive.
@@ -50,6 +50,7 @@ import { aiRouter } from "./modules/ai/ai";
 import { authRouter } from "./modules/auth/auth";
 import { businessRouter } from "./modules/business/business";
 import { adminBusinessImagesRouter, businessImagesRouter } from "./modules/business/business-images";
+import { clientErrorsRouter } from "./modules/client-errors/client-errors";
 import { collectionsRouter } from "./modules/collections/collections";
 import { digestRouter } from "./modules/digest/digest";
 import { feedRouter } from "./modules/feed/feed";
@@ -136,6 +137,7 @@ export function createApp(): Application {
   app.use("/api/v1/support", supportRouter);
   app.use("/api/v1/my-data", myDataRouter);
   app.use("/api/v1/onboarding", onboardingRouter);
+  app.use("/api/v1/client-errors", clientErrorsRouter);
   app.use("/api/v1/hunts", huntsRouter);
   app.use("/api/v1/help", helpRouter);
   app.use("/api/v1/ai", aiRouter);

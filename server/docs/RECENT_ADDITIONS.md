@@ -1,14 +1,14 @@
 <!--
   PROJECT: E Marks the Spot
   FILE: server/docs/RECENT_ADDITIONS.md
-  STATUS: NEW FILE
+  STATUS: UPDATED FILE - adds the website crash reporting, the picture clean-up queue (migration 016), the verification tools, robots.txt and security.txt.
 
   PURPOSE:
     A handoff note for developers and AI tools: everything added AFTER server/docs/FEATURE_NOTES.md was last updated, with the rules that must not be broken. Read AI_HANDOFF.md, then FEATURE_NOTES.md,
     then this file. When the next full rewrite of FEATURE_NOTES.md happens, fold this file into it and delete this file.
 
   DETAILED EXPLANATION:
-    Each entry says what the feature is, where the code is, and the RULES. Migrations 014 and 015 belong to this file; migrations up to 013 are described in FEATURE_NOTES.md.
+    Each entry says what the feature is, where the code is, and the RULES. Migrations 014 to 016 belong to this file; migrations up to 013 are described in FEATURE_NOTES.md.
 -->
 
 # Recent additions
@@ -34,15 +34,29 @@
 - Guides: `docs/BETA.md` (running the closed beta), `docs/LAUNCH_READINESS.md` (the gates to a public launch), `docs/BUSINESS.md`.
 
 ## Getting started and beta health (no migration)
-- `src/modules/onboarding/onboarding.ts`: `GET /api/v1/onboarding` (steps computed from what the member really did: verify email, first mark, emergency contact, follow, interests, profile, optional two-factor) and `GET /api/v1/admin/beta/overview` (stats.read; numbers only, no personal data). Web: `lib/onboarding-api.ts`, `components/GettingStarted.tsx` (Home), `components/admin/BetaHealth.tsx` (Admin -> Community).
+- `src/modules/onboarding/onboarding.ts`: `GET /api/v1/onboarding` (steps computed from what the member really did) and `GET /api/v1/admin/beta/overview` (stats.read; numbers only). Web: `lib/onboarding-api.ts`, `components/GettingStarted.tsx` (Home), `components/admin/BetaHealth.tsx` (Admin -> Community).
 - **RULE:** a new onboarding step needs a test in `tests/db/onboarding.test.ts` and a real page to send the member to.
+
+## Website crash reporting (no migration)
+- `web/src/components/ErrorBoundary.tsx` (friendly recovery screen, outermost wrapper in `main.tsx`), `web/src/lib/client-errors.ts` (reports render errors, script errors and unhandled promise failures; once per visit per error, at most 5 per visit), server `src/modules/client-errors/client-errors.ts` (`POST /api/v1/client-errors`, public, 10 per address per 10 minutes) and `captureClientError()` in `src/lib/error-capture.ts`. Reports appear in Admin -> Operations as "Web: ...", route `WEB /page/pattern`.
+- **RULES:** a report holds NO personal data: the page address is reduced to a pattern by `src/lib/page-pattern.ts` (add a word to `NAME_AFTER` when a new page has a name in its address), the message is scrubbed, nothing about the visitor is stored. Keep `ErrorBoundary`'s fallback free of hooks and router components.
+
+## Picture clean-up queue (migration 016)
+- Database triggers on `mark_media` and `business_media` put the Cloudinary `public_id` of every deleted row (including cascade deletes from a deleted mark, listing or account) into `media_garbage`; the job `media-garbage` (every 15 minutes, `src/jobs/media-garbage.ts`) deletes those files from Cloudinary, skipping any file still in use.
+- **RULES:** if another table stores a Cloudinary `public_id`, add the same trigger in a new migration. Avatars and hunt cover pictures have no `public_id` row of their own and are NOT covered yet. `destroyCloudinaryAssets` does not report failures (a rare leftover file is possible).
+
+## Verification and launch tools (no migration)
+- `verify.ps1` (repository root): one command that runs the type checks, unit tests and the doctor, optionally the database tests (`-WithDatabase`, on a Neon branch only, after typing YES) and the smoke test (`-Smoke`), and writes `verify-report.txt` with secrets hidden. `server/scripts/smoke.ts`: harmless GET checks of a running server (routes mounted, protected routes answer 401, security headers, CORS). Guide: `docs/TESTING.md`.
+- `web/public/robots.txt` (keeps crawlers out of admin, API and settings; it is NOT security) and `web/public/.well-known/security.txt` (placeholders to fill in before launch).
 
 ## Still true gaps
 - Rate limits and the feed cache are per server instance: run ONE instance for now.
 - The report queue in `modules/admin/admin.ts` cannot act on collection or business reports (use Admin -> Moderation and Admin -> Businesses).
 - `users.ts` export does not include collections or the newer data (use Settings -> My data, which does).
+- Plus collection limits (`collectionsMax`, `collectionMarksMax`) are defined in `lib/entitlements.ts` but not enforced by the collections module.
+- No Swahili interface, no installable web app (PWA) or browser push, no accessibility audit, no bundle splitting.
 - The mobile app has no feature screens.
-- Most automated tests have not been run by the owner yet (see LAUNCH_READINESS.md, Gate A).
+- Most automated tests have not been run by the owner yet (see LAUNCH_READINESS.md, Gate A, and docs/TESTING.md).
 
 <!--
   File: server/docs/RECENT_ADDITIONS.md

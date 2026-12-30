@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/tests/run-all.ts
- * STATUS: UPDATED FILE - adds the page pattern tests (unit) and the website crash report test (database).
+ * STATUS: UPDATED FILE - adds the picture clean-up queue test.
  *
  * PURPOSE:
  *   The single entry point that runs every automated test of the server.
@@ -43,6 +43,7 @@ import "./db/business-images.test";
 import "./db/launch.test";
 import "./db/onboarding.test";
 import "./db/client-errors.test";
+import "./db/media-garbage.test";
 
 after(async () => {
   await closePool();

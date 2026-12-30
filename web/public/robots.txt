@@ -1,0 +1,18 @@
+# PROJECT: E Marks the Spot
+# FILE: web/public/robots.txt
+# STATUS: NEW FILE
+# PURPOSE: Tells search engines which parts of the website they may index.
+# DETAILED EXPLANATION: The public pages (home, Places, legal pages, shared marks that owners made public) may be indexed. The admin panel, the API and the personal settings pages must not appear in
+#   search results. This file is advice for well-behaved crawlers, NOT security: private things are protected by sign-in and permissions on the server, never by this file.
+#   When the website has its final address, add a line "Sitemap: https://your-domain.example/sitemap.xml" if you create a sitemap.
+
+User-agent: *
+Disallow: /admin
+Disallow: /api/
+Disallow: /settings
+Disallow: /my-marks
+Disallow: /business/manage
+Allow: /
+
+# File: web/public/robots.txt
+# End of file

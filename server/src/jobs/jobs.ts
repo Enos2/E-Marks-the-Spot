@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/src/jobs/jobs.ts
- * STATUS: UPDATED FILE - adds the "ops-alerts" job (every 10 minutes) and corrects the documented time of error-cleanup (02:00 UTC, as it really runs).
+ * STATUS: UPDATED FILE - adds the "media-garbage" job (every 15 minutes): deletes picture files from the cloud when nothing points to them any more.
  *
  * PURPOSE:
  *   The list of background jobs of E Marks the Spot and what each one does.
@@ -16,16 +16,19 @@
  *   error-cleanup   every day at 02:00 UTC. Deletes resolved and ignored errors not seen for 30 days, and open errors not seen for 90 days, from the error tracker.
  *   ops-alerts      every 10 minutes. Measures error spikes, dead or stuck emails, stuck payments, business listings waiting and failed jobs, and tells the admins (in the app and by email),
  *                   with cooldowns (see jobs/ops-alerts.ts and lib/alert-rules.ts).
+ *   media-garbage   every 15 minutes. Deletes picture files from the cloud (Cloudinary) for marks, photos and business pictures that were deleted (including with an account), see jobs/media-garbage.ts.
  *   weekly-digest   every Monday 06:00 UTC (09:00 Nairobi). Queues the opt-in weekly email summary for at most 300 members per run (see jobs/digest.ts); the email worker sends it.
  *   The general maintenance job (expired tokens, trash, stale help alerts ...) still runs from server.ts every hour; it was not changed. Sending queued emails is done by the email worker
  *   (lib/outbox.ts, every 30 seconds), not by this list.
  *
- * CONNECTS TO: jobs/runner.ts (JobDefinition), jobs/digest.ts, jobs/ops-alerts.ts, db tables mark_feed_hourly (migration 008), mark_feed_daily and job_runs (migration 009), email_outbox and error_events (migration 011).
+ * CONNECTS TO: jobs/runner.ts (JobDefinition), jobs/digest.ts, jobs/ops-alerts.ts, jobs/media-garbage.ts, db tables mark_feed_hourly (migration 008), mark_feed_daily and job_runs (migration 009),
+ *   email_outbox and error_events (migration 011), media_garbage (migration 016).
  *
  * AI NOTE: Every job must be idempotent. Add a new job by adding one entry to JOBS (it appears in the admin Jobs panel by itself).
  */
 import { query } from "../db/database";
 import { sendDigests } from "./digest";
+import { runMediaGarbage } from "./media-garbage";
 import { runOpsAlerts } from "./ops-alerts";
 import type { JobDefinition } from "./runner";
 
@@ -104,6 +107,13 @@ export const JOBS: JobDefinition[] = [
       const result = await runOpsAlerts();
       return { alertsSent: result.sent, recipients: result.recipients };
     },
+  },
+  {
+    name: "media-garbage",
+    title: "Delete orphaned pictures from the cloud",
+    description: "Every 15 minutes: deletes picture files from Cloudinary when the mark, photo, listing or account they belonged to was deleted. Files still in use are never touched.",
+    schedule: { kind: "interval", everyMinutes: 15 },
+    run: async () => ({ ...(await runMediaGarbage(50)) }),
   },
   {
     name: "weekly-digest",

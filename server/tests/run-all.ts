@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: server/tests/run-all.ts
- * STATUS: UPDATED FILE - adds the picture clean-up queue test.
+ * STATUS: UPDATED FILE - adds the English and Swahili interface tests.
  *
  * PURPOSE:
  *   The single entry point that runs every automated test of the server.
@@ -28,6 +28,7 @@ import "./unit/business.test";
 import "./unit/alerts.test";
 import "./unit/invite-codes.test";
 import "./unit/page-pattern.test";
+import "./unit/i18n.test";
 import "./db/visibility.test";
 import "./db/collections.test";
 import "./db/api-privacy.test";

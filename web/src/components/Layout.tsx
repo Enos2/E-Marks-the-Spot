@@ -1,7 +1,7 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/components/Layout.tsx
- * STATUS: UPDATED FILE - mounts the "We updated our Terms" window (ConsentBanner) for signed-in members, adds "Support" to the footers, and adds "Support" and "My data" to the user menu.
+ * STATUS: UPDATED FILE - the whole frame (menu, user menu, top bar, banners, footers, bottom bar, sign-in screens) is available in English and Kiswahili, with a language switch in the top bars.
  *
  * PURPOSE:
  *   The page frame of the E Marks the Spot website. It chooses the right frame for who is looking, and puts every page inside it.
@@ -10,20 +10,21 @@
  *   FOUR FRAMES
  *     1. Starting up (session check): the logo and a spinner, so nothing flashes.
  *     2. SIGNED IN - the app shell: a SIDEBAR on the left (logo, a big "Mark a spot" button, the menu, and at the bottom the person's card with a pop-up menu:
- *        My profile, Appearance, Notifications, Settings, Support, My data, Privacy terms and safety, Admin panel for admins, Sign out), a TOP BAR (search, theme toggle, notification bell with the
- *        unread number), the page content, and the always-there "I am lost" button. On a PHONE the sidebar is replaced by a bottom bar: Home, Map, a round Mark button,
+ *        My profile, Appearance, Notifications, Settings, Support, My data, Privacy terms and safety, Admin panel for admins, Sign out), a TOP BAR (search, language switch, theme toggle,
+ *        notification bell with the unread number), the page content, and the always-there "I am lost" button. On a PHONE the sidebar is replaced by a bottom bar: Home, Map, a round Mark button,
  *        Activity (notifications) and Profile. If the member has not accepted the CURRENT Terms, a window asks them to (components/ConsentBanner.tsx).
- *     3. SIGNED OUT - public pages: a simple top bar (logo, theme toggle, Sign in, Create account), the page and a footer with Privacy, Terms, Safety and Support links.
+ *     3. SIGNED OUT - public pages: a simple top bar (logo, language switch, theme toggle, Sign in, Create account), the page and a footer with Privacy, Terms, Safety and Support links.
  *     4. SIGNED OUT - sign-in, register, forgot/reset password, verify email and 2FA setup: a split screen with the illustrated landscape and the logo on one
- *        side and the form on the other.
+ *        side and the form on the other (with the language switch and theme toggle).
  *   MENU: built from the pages that declare a `nav` entry (lib/page-registry.ts); the "＋ Mark" entry is shown as the big button instead. Icons are chosen by
- *   page address in NAV_ICONS. New pages appear in the menu automatically (with a generic pin icon unless NAV_ICONS names one).
+ *   page address in NAV_ICONS. New pages appear in the menu automatically (with a generic pin icon unless NAV_ICONS names one). The label of each menu item is translated by t() using its English label.
  *   TOP SEARCH: typing 2 or more letters and pressing Enter opens /explore?tab=search&q=... (the Explore page reads these).
- *   BANNERS: an announcement from the admin team (info / warning / critical) and, for members whose email is not verified, a reminder with "Resend email".
+ *   BANNERS: an announcement from the admin team (info / warning / critical, written by the admin so not translated) and, for members whose email is not verified, a reminder with "Resend email".
+ *   LANGUAGE: English and Kiswahili (lib/i18n.tsx). Texts without a translation stay in English.
  *
- * CONNECTS TO: lib/page-registry.ts, lib/auth.tsx, lib/endpoints.ts, components/HelpButton.tsx, ConsentBanner.tsx, Logo.tsx, Icon.tsx, HeroArt.tsx, ThemeControls.tsx.
+ * CONNECTS TO: lib/page-registry.ts, lib/auth.tsx, lib/endpoints.ts, lib/i18n.tsx, components/HelpButton.tsx, ConsentBanner.tsx, LanguageSwitch.tsx, Logo.tsx, Icon.tsx, HeroArt.tsx, ThemeControls.tsx.
  *
- * AI NOTE: Keep Layout free of page-specific data fetching. Add menu items by giving a page a `nav` entry, not by editing this file (except NAV_ICONS).
+ * AI NOTE: Keep Layout free of page-specific data fetching. Add menu items by giving a page a `nav` entry, not by editing this file (except NAV_ICONS). When a menu label is new, add its Swahili to lib/i18n-sw.ts.
  */
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -31,11 +32,13 @@ import { authApi } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { metaApi, usersApi } from "../lib/endpoints";
 import { useInterval } from "../lib/hooks";
+import { useI18n } from "../lib/i18n";
 import { menuEntries } from "../lib/page-registry";
 import ConsentBanner from "./ConsentBanner";
 import HeroArt from "./HeroArt";
 import HelpButton from "./HelpButton";
 import Icon, { type IconName } from "./Icon";
+import LanguageSwitch from "./LanguageSwitch";
 import Logo from "./Logo";
 import { ThemeToggle } from "./ThemeControls";
 import { Avatar, Spinner } from "./ui";
@@ -57,6 +60,7 @@ const NAV_ICONS: Record<string, IconName> = {
 
 export default function Layout() {
   const { status, user, logout } = useAuth();
+  const { t } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -68,6 +72,7 @@ export default function Layout() {
 
   const authenticated = status === "authenticated";
   const items = menuEntries({ authenticated, admin: Boolean(user?.isAdmin) }).filter((entry) => entry.route.path !== "/marks/new");
+  const year = new Date().getFullYear();
 
   useEffect(() => {
     setMenuOpen(false);
@@ -135,12 +140,12 @@ export default function Layout() {
       ) : null}
       {authenticated && user && !user.emailVerified ? (
         <div className="banner banner-warning" role="status">
-          Please verify your email address. We sent you a link.
+          {t("Please verify your email address. We sent you a link.")}
           {resendState === "sent" ? (
-            <span> Sent! Check your inbox.</span>
+            <span> {t("Sent! Check your inbox.")}</span>
           ) : (
             <button type="button" className="btn btn-secondary" onClick={() => void resendVerification()} disabled={resendState === "sending"}>
-              {resendState === "sending" ? "Sending..." : "Resend email"}
+              {resendState === "sending" ? t("Sending...") : t("Resend email")}
             </button>
           )}
         </div>
@@ -148,12 +153,19 @@ export default function Layout() {
     </>
   );
 
+  const footer = (
+    <footer className="site-footer">
+      {t("© {year} E Marks the Spot. Mark the places you have been.", { year })}{" "}
+      <Link to="/privacy">{t("Privacy")}</Link> · <Link to="/terms">{t("Terms")}</Link> · <Link to="/safety">{t("Safety")}</Link> · <Link to="/support">{t("Support")}</Link>
+    </footer>
+  );
+
   /* ---------- 1. Starting up ---------- */
   if (status === "loading") {
     return (
       <div className="boot">
         <Logo size={64} />
-        <Spinner label="Starting E Marks the Spot..." />
+        <Spinner label={t("Starting E Marks the Spot...")} />
       </div>
     );
   }
@@ -168,12 +180,13 @@ export default function Layout() {
             <Link to="/" aria-label="E Marks the Spot - home">
               <Logo size={52} layout="inline" />
             </Link>
-            <h2>Discover. Explore. Remember.</h2>
-            <p>Mark the places you have been, keep the photos and stories, join treasure hunts, and never lose a good memory again.</p>
+            <h2>{t("Discover. Explore. Remember.")}</h2>
+            <p>{t("Mark the places you have been, keep the photos and stories, join treasure hunts, and never lose a good memory again.")}</p>
           </div>
         </aside>
         <main className="auth-panel">
-          <div className="auth-theme">
+          <div className="auth-theme" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <LanguageSwitch />
             <ThemeToggle />
           </div>
           <Outlet />
@@ -192,22 +205,20 @@ export default function Layout() {
             <Logo size={38} layout="inline" />
           </Link>
           <div className="public-actions">
+            <LanguageSwitch />
             <ThemeToggle />
             <Link to="/login" className="btn btn-ghost">
-              Sign in
+              {t("Sign in")}
             </Link>
             <Link to="/register" className="btn btn-primary">
-              Create account
+              {t("Create account")}
             </Link>
           </div>
         </header>
         <main className="public-main">
           <Outlet />
         </main>
-        <footer className="site-footer">
-          © {new Date().getFullYear()} E Marks the Spot. Mark the places you have been.{" "}
-          <Link to="/privacy">Privacy</Link> · <Link to="/terms">Terms</Link> · <Link to="/safety">Safety</Link> · <Link to="/support">Support</Link>
-        </footer>
+        {footer}
       </div>
     );
   }
@@ -224,14 +235,14 @@ export default function Layout() {
         </Link>
 
         <Link to="/marks/new" className="btn btn-primary btn-block">
-          <Icon name="plus" size={18} /> Mark a spot
+          <Icon name="plus" size={18} /> {t("Mark a spot")}
         </Link>
 
         <nav className="side-nav" aria-label="Main navigation">
           {items.map(({ route }) => (
             <NavLink key={route.path} to={route.path} end={route.path === "/"} className={({ isActive }) => `side-link${isActive ? " active" : ""}`}>
               <Icon name={NAV_ICONS[route.path] ?? "pin"} />
-              {route.nav?.label ?? route.title}
+              {t(route.nav?.label ?? route.title)}
             </NavLink>
           ))}
         </nav>
@@ -240,33 +251,33 @@ export default function Layout() {
           {menuOpen ? (
             <div className="user-menu-panel" role="menu">
               <Link to={`/u/${username}`} role="menuitem">
-                <Icon name="user" size={18} /> My profile
+                <Icon name="user" size={18} /> {t("My profile")}
               </Link>
               <Link to="/appearance" role="menuitem">
-                <Icon name="droplet" size={18} /> Appearance
+                <Icon name="droplet" size={18} /> {t("Appearance")}
               </Link>
               <Link to="/notifications" role="menuitem">
-                <Icon name="bell" size={18} /> Notifications
+                <Icon name="bell" size={18} /> {t("Notifications")}
               </Link>
               <Link to="/settings" role="menuitem">
-                <Icon name="sliders" size={18} /> Settings
+                <Icon name="sliders" size={18} /> {t("Settings")}
               </Link>
               <Link to="/support" role="menuitem">
-                <Icon name="bell" size={18} /> Support
+                <Icon name="bell" size={18} /> {t("Support")}
               </Link>
               <Link to="/settings/my-data" role="menuitem">
-                <Icon name="folder" size={18} /> My data
+                <Icon name="folder" size={18} /> {t("My data")}
               </Link>
               <Link to="/legal" role="menuitem">
-                <Icon name="shield" size={18} /> Privacy, terms and safety
+                <Icon name="shield" size={18} /> {t("Privacy, terms and safety")}
               </Link>
               {user?.isAdmin ? (
                 <Link to="/admin" role="menuitem">
-                  <Icon name="shield" size={18} /> Admin panel
+                  <Icon name="shield" size={18} /> {t("Admin panel")}
                 </Link>
               ) : null}
               <button type="button" role="menuitem" onClick={() => void logout()}>
-                <Icon name="logout" size={18} /> Sign out
+                <Icon name="logout" size={18} /> {t("Sign out")}
               </button>
             </div>
           ) : null}
@@ -278,7 +289,7 @@ export default function Layout() {
             </span>
             <Icon name="chevronDown" size={16} />
           </button>
-          <Link to="/settings" className="icon-btn" aria-label="Settings">
+          <Link to="/settings" className="icon-btn" aria-label={t("Settings")}>
             <Icon name="sliders" />
           </Link>
         </div>
@@ -292,11 +303,12 @@ export default function Layout() {
           </Link>
           <form className="search" onSubmit={submitSearch} role="search">
             <Icon name="search" size={18} />
-            <input type="search" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Search places, memories, or adventures..." aria-label="Search places, memories, or adventures" />
+            <input type="search" value={term} onChange={(e) => setTerm(e.target.value)} placeholder={t("Search places, memories, or adventures...")} aria-label={t("Search places, memories, or adventures")} />
           </form>
           <div className="topbar-actions">
+            <LanguageSwitch />
             <ThemeToggle />
-            <Link to="/notifications" className="bell" aria-label={`Notifications${unread > 0 ? `, ${unread} unread` : ""}`}>
+            <Link to="/notifications" className="bell" aria-label={unread > 0 ? t("Notifications, {n} unread", { n: unread }) : t("Notifications")}>
               <Icon name="bell" />
               {unread > 0 ? <span className="bell-badge">{unread > 99 ? "99+" : unread}</span> : null}
             </Link>
@@ -307,34 +319,31 @@ export default function Layout() {
           <Outlet />
         </main>
 
-        <footer className="site-footer">
-          © {new Date().getFullYear()} E Marks the Spot. Mark the places you have been.{" "}
-          <Link to="/privacy">Privacy</Link> · <Link to="/terms">Terms</Link> · <Link to="/safety">Safety</Link> · <Link to="/support">Support</Link>
-        </footer>
+        {footer}
       </div>
 
       <nav className="bottom-nav" aria-label="Quick navigation">
         <NavLink to="/" end className={({ isActive }) => `bottom-link${isActive ? " active" : ""}`}>
           <Icon name="home" size={22} />
-          Home
+          {t("Home")}
         </NavLink>
         <NavLink to="/map" className={({ isActive }) => `bottom-link${isActive ? " active" : ""}`}>
           <Icon name="map" size={22} />
-          Map
+          {t("Map")}
         </NavLink>
-        <Link to="/marks/new" className="bottom-fab" aria-label="Mark a spot">
+        <Link to="/marks/new" className="bottom-fab" aria-label={t("Mark a spot")}>
           <span className="circle">
             <Icon name="plus" size={26} />
           </span>
-          Mark
+          {t("Mark")}
         </Link>
         <NavLink to="/notifications" className={({ isActive }) => `bottom-link${isActive ? " active" : ""}`}>
           <Icon name="activity" size={22} />
-          Activity
+          {t("Activity")}
         </NavLink>
         <NavLink to={`/u/${username}`} className={({ isActive }) => `bottom-link${isActive ? " active" : ""}`}>
           <Icon name="user" size={22} />
-          Profile
+          {t("Profile")}
         </NavLink>
       </nav>
 

@@ -1,15 +1,15 @@
 /**
  * PROJECT: E Marks the Spot
  * FILE: web/src/pages/register.page.tsx
- * STATUS: UPDATED FILE - when the server is invite-only (closed beta) the page asks for the invite code, and after the account is created the acceptance of the Terms is recorded on the server.
+ * STATUS: UPDATED FILE - the whole page is available in English and Kiswahili (labels, hints, errors and the consent sentence).
  *
  * PURPOSE:
  *   The Create-account page (/register) of the E Marks the Spot website.
  *
  * DETAILED EXPLANATION:
  *   - Collects email, username, display name, password and a confirmation. During the closed beta it also asks for the INVITE CODE (the page asks the server whether one is needed).
- *   - validate() repeats the server's simple rules (username pattern, 10+ character password, matching passwords) for instant feedback.
- *     The SERVER stays the real authority: it also rejects common or weak passwords and emails/usernames that are already taken.
+ *   - validate() repeats the server's simple rules (username pattern, 10+ character password, matching passwords) for instant feedback, in the chosen language.
+ *     The SERVER stays the real authority: it also rejects common or weak passwords and emails/usernames that are already taken (those server messages are in English).
  *   - INVITE: the code is sent to the server first; if it is valid the server keeps it in a short-lived secure cookie and the sign-up request that follows carries it. A wrong code stops the sign-up
  *     with a clear message. A used code cannot be used again.
  *   - CONSENT: the person must tick that they meet the minimum age and agree to the Terms of Use and the Privacy Policy (both open in a new tab). Right after the account is created the acceptance
@@ -17,7 +17,7 @@
  *   - After the account is created the visitor is signed in at once and a "verify your email" message is sent by the server in the background.
  *   - New accounts are private by default: nothing is shared until the person chooses to share it.
  *
- * CONNECTS TO: lib/auth.tsx (register), lib/api.ts (describeError), lib/launch-api.ts (invitesApi, legalApi), lib/legal-content.ts, components/ui.tsx (Notice).
+ * CONNECTS TO: lib/auth.tsx (register), lib/api.ts (describeError), lib/launch-api.ts (invitesApi, legalApi), lib/legal-content.ts, lib/i18n.tsx, components/ui.tsx (Notice).
  *
  * AI NOTE: Never log or store the password. Keep the client-side rules in sync with the server's zod schema in server/src/modules/auth/auth.ts.
  */
@@ -26,6 +26,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { Notice } from "../components/ui";
 import { describeError } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import type { Translate } from "../lib/i18n-core";
+import { useI18n } from "../lib/i18n";
 import { invitesApi, legalApi } from "../lib/launch-api";
 import { LEGAL } from "../lib/legal-content";
 import type { PageRoute } from "../lib/page-registry";
@@ -40,17 +42,18 @@ interface Values {
   confirm: string;
 }
 
-function validate(v: Values): string | null {
-  if (!/^\S+@\S+\.\S+$/.test(v.email.trim())) return "Please enter a valid email address.";
-  if (!/^[A-Za-z0-9_]{3,30}$/.test(v.username.trim())) return "Username must be 3-30 characters: letters, numbers and underscores only.";
-  if (v.displayName.trim().length < 1 || v.displayName.trim().length > 60) return "Display name must be between 1 and 60 characters.";
-  if (v.password.length < 10) return "Password must be at least 10 characters long.";
-  if (v.password !== v.confirm) return "The two passwords do not match.";
+function validate(v: Values, t: Translate): string | null {
+  if (!/^\S+@\S+\.\S+$/.test(v.email.trim())) return t("Please enter a valid email address.");
+  if (!/^[A-Za-z0-9_]{3,30}$/.test(v.username.trim())) return t("Username must be 3-30 characters: letters, numbers and underscores only.");
+  if (v.displayName.trim().length < 1 || v.displayName.trim().length > 60) return t("Display name must be between 1 and 60 characters.");
+  if (v.password.length < 10) return t("Password must be at least 10 characters long.");
+  if (v.password !== v.confirm) return t("The two passwords do not match.");
   return null;
 }
 
 export default function RegisterPage() {
   const { register } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const [values, setValues] = useState<Values>({ email: "", username: "", displayName: "", password: "", confirm: "" });
   const [error, setError] = useState<string | null>(null);
@@ -77,17 +80,17 @@ export default function RegisterPage() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    const problem = validate(values);
+    const problem = validate(values, t);
     if (problem) {
       setError(problem);
       return;
     }
     if (inviteRequired && inviteCode.trim().length === 0) {
-      setError("Sign-up is by invitation during the beta. Please enter your invite code.");
+      setError(t("Sign-up is by invitation during the beta. Please enter your invite code."));
       return;
     }
     if (!agreed) {
-      setError("Please tick the box to agree to the Terms of Use and the Privacy Policy.");
+      setError(t("Please tick the box to agree to the Terms of Use and the Privacy Policy."));
       return;
     }
     setBusy(true);
@@ -110,65 +113,65 @@ export default function RegisterPage() {
 
   return (
     <div className="card auth-card">
-      <h1>Create your account</h1>
-      <p className="muted">Start marking the places that matter to you. Your marks stay private until you choose to share them.</p>
+      <h1>{t("Create your account")}</h1>
+      <p className="muted">{t("Start marking the places that matter to you. Your marks stay private until you choose to share them.")}</p>
 
       <form className="form" onSubmit={handleSubmit} noValidate>
         {error ? <Notice kind="error">{error}</Notice> : null}
 
         {inviteRequired ? (
           <div className="field">
-            <label htmlFor="invite">Invite code</label>
+            <label htmlFor="invite">{t("Invite code")}</label>
             <input id="invite" type="text" autoComplete="off" autoCapitalize="characters" value={inviteCode} onChange={(e) => setInviteCode(e.target.value)} placeholder="EMTS-XXXX-XXXX" required />
-            <span className="hint">E Marks the Spot is in a closed beta. Use the code you were sent.</span>
+            <span className="hint">{t("E Marks the Spot is in a closed beta. Use the code you were sent.")}</span>
           </div>
         ) : null}
 
         <div className="field">
-          <label htmlFor="email">Email</label>
+          <label htmlFor="email">{t("Email")}</label>
           <input id="email" type="email" autoComplete="email" value={values.email} onChange={(e) => update("email", e.target.value)} required />
         </div>
         <div className="field">
-          <label htmlFor="username">Username</label>
+          <label htmlFor="username">{t("Username")}</label>
           <input id="username" type="text" autoComplete="username" value={values.username} onChange={(e) => update("username", e.target.value)} required />
-          <span className="hint">3-30 characters: letters, numbers and underscores.</span>
+          <span className="hint">{t("3-30 characters: letters, numbers and underscores.")}</span>
         </div>
         <div className="field">
-          <label htmlFor="displayName">Display name</label>
+          <label htmlFor="displayName">{t("Display name")}</label>
           <input id="displayName" type="text" autoComplete="name" value={values.displayName} onChange={(e) => update("displayName", e.target.value)} required />
         </div>
         <div className="field">
-          <label htmlFor="new-password">Password</label>
+          <label htmlFor="new-password">{t("Password")}</label>
           <input id="new-password" type="password" autoComplete="new-password" value={values.password} onChange={(e) => update("password", e.target.value)} required />
-          <span className="hint">At least 10 characters. Avoid common passwords and your own name.</span>
+          <span className="hint">{t("At least 10 characters. Avoid common passwords and your own name.")}</span>
         </div>
         <div className="field">
-          <label htmlFor="confirm-password">Confirm password</label>
+          <label htmlFor="confirm-password">{t("Confirm password")}</label>
           <input id="confirm-password" type="password" autoComplete="new-password" value={values.confirm} onChange={(e) => update("confirm", e.target.value)} required />
         </div>
 
         <label className="checkbox-row">
           <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
           <span>
-            I am at least {LEGAL.minimumAge} years old (or I have a parent or guardian's permission) and I agree to the{" "}
+            {t("I am at least {age} years old (or I have a parent or guardian's permission) and I agree to the", { age: LEGAL.minimumAge })}{" "}
             <Link to="/terms" target="_blank" rel="noopener noreferrer">
-              Terms of Use
+              {t("Terms of Use")}
             </Link>{" "}
-            and the{" "}
+            {t("and the")}{" "}
             <Link to="/privacy" target="_blank" rel="noopener noreferrer">
-              Privacy Policy
+              {t("Privacy Policy")}
             </Link>
             .
           </span>
         </label>
 
         <button type="submit" className="btn btn-primary" disabled={busy}>
-          {busy ? "Creating account..." : "Create account"}
+          {busy ? t("Creating account...") : t("Create account")}
         </button>
       </form>
 
       <p className="form-footer">
-        Already have an account? <Link to="/login">Sign in</Link>
+        {t("Already have an account?")} <Link to="/login">{t("Sign in")}</Link>
       </p>
     </div>
   );
